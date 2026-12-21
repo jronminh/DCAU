@@ -24,7 +24,6 @@ revision=${REVISION:-$(git -C "$here" rev-parse --short HEAD 2>/dev/null || echo
 cat >"$work/payload.info" <<EOF
 NAME=dcau
 DCAU_VERSION=$(cat "$here/VERSION")
-FORMAT_VERSION=2
 ARCH=arm64
 DEBIAN_VERSION=$version
 DEBIAN_CODENAME=$codename

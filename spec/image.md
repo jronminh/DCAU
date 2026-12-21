@@ -2,7 +2,7 @@
 
 ## Payload and first use
 
-[package.sh](../package.sh) builds one format 2 archive on an x86-64
+[package.sh](../package.sh) builds the installation archive on an x86-64
 Debian host. It compiles the Android launcher with the Linux NDK for
 arm64 API 26 and runs [image/build.sh](../image/build.sh) to prepare
 Debian. The archive has three top-level entries.
@@ -44,7 +44,7 @@ as root with a new destination on a Linux filesystem. The host runs
 `ca-certificates`, `tzdata`, `sudo`, `runit` and `openssh-server`.
 It removes the copied host hostname and resolver settings.
 
-`payload.info` records `NAME=dcau`, `FORMAT_VERSION=2`, `DCAU_VERSION`
+`payload.info` records `NAME=dcau`, `DCAU_VERSION`
 from [VERSION](../VERSION), architecture, Debian version, codename,
 variant, UTC build date and source revision. Debian version and codename
 come from `rootfs/usr/lib/os-release`. Set `REVISION` to override the short

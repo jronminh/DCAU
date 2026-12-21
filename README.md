@@ -13,7 +13,7 @@ use Android commands such as `am`, `pm` and `dumpsys`.
 - **Build host** ? x86-64 Debian or Debian on WSL, root access, internet
   access, Linux Android NDK r27c and ADB (`adb` or `adb.exe`).
 
-Format 2 was tested on the LG G8 (Android 14) and Samsung Galaxy S21 FE
+DCAU was tested on the LG G8 (Android 14) and Samsung Galaxy S21 FE
 (Android 15). The launcher builds the tree without BusyBox or a shell.
 
 ## Install

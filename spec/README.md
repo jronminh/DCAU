@@ -1,4 +1,4 @@
-# DCAU format 2
+# DCAU
 
 The [project goal](goal.md) explains why Android services and devices
 remain accessible inside Debian. For commands to build and install the
