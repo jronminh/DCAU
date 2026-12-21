@@ -98,6 +98,7 @@ jobs:
             KEYSTORE="$PWD/keystore/dcau.keystore" \
             OUT="$PWD/dist/dcau-installer.apk" \
             sh android/build.sh
+          rm -f dist/dcau-installer.apk.idsig
           (cd dist && sha256sum dcau-installer.apk > dcau-installer.apk.sha256)
           cat dist/dcau-installer.apk.sha256
 
