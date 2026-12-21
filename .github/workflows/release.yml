@@ -33,11 +33,11 @@ jobs:
             perl dpkg tar gzip xz-utils coreutils sed grep
 
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Cache Android NDK r27c
         id: ndk-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: /opt/android-ndk-r27c
           key: linux-android-ndk-r27c
@@ -52,13 +52,21 @@ jobs:
 
       - name: Build payload archive
         run: |
+          # debootstrap treats Docker as a container and records rootfs/proc as
+          # a symlink instead of building the tree as on a Debian host.
+          rm -f /.dockerenv
+          if grep -qs '[[:space:]]/docker/.*/sys/fs/cgroup' /proc/1/mountinfo; then
+            echo "debootstrap would still detect Docker" >&2
+            exit 1
+          fi
           mkdir -p dist
-          NDK=/opt/android-ndk-r27c OUT="$PWD/dist/dcau.tar.gz" sh package.sh
+          REVISION="${GITHUB_SHA::7}" \
+            NDK=/opt/android-ndk-r27c OUT="$PWD/dist/dcau.tar.gz" sh package.sh
           (cd dist && sha256sum dcau.tar.gz > dcau.tar.gz.sha256)
           cat dist/dcau.tar.gz.sha256
 
       - name: Upload workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dcau-payload
           path: dist/*
@@ -72,7 +80,7 @@ jobs:
       contents: write
     steps:
       - name: Download workflow artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: dcau-payload
           path: dist
