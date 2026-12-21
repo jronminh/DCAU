@@ -1,0 +1,25 @@
+# Installation directory
+
+Each installation has its own directory. The [ADB installer](../install/adb.sh)
+requires a new destination under a root-owned parent with mode 0700.
+Use an absolute path containing only letters, digits, slashes, dots,
+underscores and hyphens, without empty, `.` or `..` components.
+
+```text
+/data/local/chroot/debian/
+    dcau             Native Android launcher
+    payload.info     Original build metadata
+    rootfs/          Persistent Debian files
+    dcau.fstab       Optional user-supplied mounts
+    mnt/             Mount point created by the launcher
+```
+
+Keep the executable beside its matching `rootfs/`. The launcher resolves
+its own path through `/proc/self/exe`, so a symlink on the caller's
+`PATH` works from any directory. Protect the installation and
+[optional configuration](tree-layout.md#optional-mounts-in-dcaufstab)
+from untrusted writers.
+
+The Debian files share free space with the phone's filesystem. DCAU
+mounts the temporary root on `mnt/` in each invocation's namespace.
+The underlying directory normally appears empty to Android.

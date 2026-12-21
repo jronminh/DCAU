@@ -1,0 +1,25 @@
+# DCAU format 2
+
+The [project goal](goal.md) explains why Android services and devices
+remain accessible inside Debian. For commands to build and install the
+current release, start with the [README](../README.md#install).
+
+## From archive to process
+
+| Topic | Scope |
+| --- | --- |
+| [Image](image.md) | Package contents, metadata, offline provisioning and cleanup |
+| [Installation directory](location.md) | File placement and executable-relative paths |
+| [Command line](cli.md) | Arguments, credentials, terminal and exec |
+| [Tree layout](tree-layout.md) | Mount sources, permissions, shared storage and optional `dcau.fstab` |
+| [Lifecycle](lifecycle.md) | What survives between invocations and when Android state is read |
+
+## Inside Debian
+
+| Topic | Scope |
+| --- | --- |
+| [Environment](environment.md) | Process variables, Android command bridge and seccomp |
+| [Accounts](users.md) | User IDs, group access, sudo and PAM |
+| [Hardware](hardware.md) | Android services and kernel interfaces |
+| [Network](network.md) | Android networking and Debian DNS |
+| [Services](services.md) | Service management and SSH defaults |

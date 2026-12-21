@@ -1,0 +1,39 @@
+# Command line
+
+Run `dcau` as root on Android. The launcher finds the
+[installation directory](location.md) through `/proc/self/exe`. The
+calling directory and the name of a symlink used to start it do not
+select the Debian tree.
+
+| Invocation | Behavior |
+| --- | --- |
+| `./dcau --help` | Print usage and exit before inspecting the payload or creating mounts. |
+| `./dcau` | Run Debian's `/bin/sh` as root. |
+| `./dcau COMMAND [ARG...]` | Execute a program directly, preserving empty arguments and argument boundaries. |
+| `./dcau runuser -l user` | Ask Debian to start a login shell for [user](users.md#accounts). |
+
+For every invocation except help, [first-use provisioning](image.md#payload-and-first-use)
+takes precedence over the requested program. The installer exits after
+setup. The next invocation removes the completed provisioning area and
+executes its own command.
+
+Use `./dcau sh -c '...'` when the command needs shell syntax inside Debian.
+The launcher itself does not interpret pipes, redirects or variables.
+
+## Execution handoff
+
+[enter.c](../runtime/enter.c) prepares the [process environment](environment.md#variables),
+installs the [mount filter](environment.md#mount-syscalls), enters the
+assembled root and changes the working directory to `/`. It leaves the
+caller's credentials and umask in place. A login program can then switch
+accounts.
+
+When standard input is a terminal and the process lacks a controlling
+terminal, DCAU tries `TIOCSCTTY`. Failure produces a warning and execution
+continues. A terminal is optional.
+
+The launcher uses `execvp` without a supervisor or a new session.
+On success the program keeps the launcher's PID and inherits open
+descriptors according to their close-on-exec flags. Its exit status
+or signal termination goes directly to the caller. Provisioning redirects
+output and errors to its installation log.

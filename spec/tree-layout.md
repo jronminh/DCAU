@@ -1,0 +1,118 @@
+# Tree layout
+
+Each invocation creates a mount namespace with recursive slave propagation.
+DCAU mounts stay inside the namespace. Changes to shared files and kernel
+state can affect Android and survive the last process exiting.
+
+[First use](image.md#payload-and-first-use) binds `rootfs/` directly with
+`dev,suid` and mounts a temporary `/dev`. The rest of this page describes
+[normal assembly](../runtime/layout.c).
+
+## Placement
+
+DCAU builds a synthetic root. Android partitions keep their original paths
+for Bionic, ART and vendor libraries. Debian supplies the remaining
+top-level directories and symlinks. The base layout omits Android's
+`/data` and any mirror of the Android root.
+
+| Debian path | Source and policy |
+| --- | --- |
+| `/` | Private `tree-root` tmpfs, `size=128k,mode=0755`, read-only after assembly |
+| `/.dcau` | Directory on the root tmpfs containing the [Android command script and environment](environment.md#selected-android-commands) |
+| `/usr /etc /var /home /root /opt /srv ...` | Bind directories present in `rootfs/` writable with `suid,nodev`. Recreate its top-level symlinks. |
+| `/tmp`, `/run`, `/dev/shm` | Separate private writable tmpfs mounts |
+| `/system /vendor /apex /linkerconfig` | Recursive binds at the same paths, read-only including submounts |
+| `/product /system_ext /odm` | Follow the ROM layout. Preserve symlinks or recursively bind directories read-only, including submounts. Skip absent optional paths. |
+| `/dev` | Plain read-only bind. Device I/O follows node permissions. Cover `/dev/block` with an empty read-only `nodev,nosuid` tmpfs. |
+| `/dev/pts`, `/dev/binderfs` | Bind Android's devpts and, when present, binderfs separately with their source access flags |
+| `/proc` | Mount procfs for the shared PID namespace. Bind and remount `/proc/sys` read-only to prevent accidental sysctl changes. |
+| `/sys` | Plain sysfs bind with source flags for hardware interfaces such as power, thermal and CPU frequency controls |
+
+A read-only parent leaves child mounts unchanged. For recursive read-only
+binds, [mount.c](../runtime/mount.c) reads `/proc/self/mountinfo` and
+remounts each writable descendant separately.
+
+## Root tmpfs budget
+
+Only the root tmpfs has a 128 KiB file data limit. The launcher writes
+the command bridge there before sealing the root. Debian binds, Android
+mounts, `/run`, `/tmp` and `/dev/shm` have separate storage.
+
+## Selected kernel mounts
+
+Plain binds of `/dev` and `/sys` exclude submounts such as USB FunctionFS
+and debugfs. DCAU adds the following mounts when both the Android source
+path and filesystem type match. The default target equals the source.
+`rw` preserves source restrictions. `ro` adds a read-only restriction.
+
+| Android source | Filesystem | Debian access and placement |
+| --- | --- | --- |
+| `/sys/fs/selinux` | selinuxfs | rw |
+| `/sys/fs/cgroup` | cgroup2 | rw |
+| `/dev/cpuctl /dev/cpuset /dev/blkio /dev/memcg` | cgroup | rw |
+| `/dev/stune /dev/freezer /acct` | cgroup | rw where present |
+| `/sys/kernel/tracing` | tracefs | ro |
+| `/sys/fs/bpf` | bpf | ro |
+| `/sys/fs/pstore` | pstore | ro |
+| `/sys/fs/fuse/connections` | fusectl | ro |
+| `/config` | configfs | ro at `/sys/kernel/config` only |
+
+## Shared storage
+
+At startup DCAU requires an empty `rootfs/mnt/shared`. If Android has
+a FUSE mount at `/storage/emulated` and user 0's directory is ready, DCAU
+makes that mount private in the new namespace and adds two plain binds.
+This leaves separate `Android/data` and `Android/obb` submounts out of
+the tree. Otherwise `/mnt/shared` stays empty until a new invocation.
+
+| Debian path | How to provide it |
+| --- | --- |
+| `/storage/emulated` | Plain bind of Android's FUSE mount at the same path, retaining source flags |
+| `/storage/self/primary` | Symlink to `/storage/emulated/0` |
+| `/sdcard` | Symlink to `/storage/self/primary` |
+| `/mnt/shared` | Plain bind of the tree's `/storage/emulated/0` so Debian tools see a mount point |
+
+Use shared storage to exchange files with Android. Keep workloads that
+require Unix modes, links, locks or executable files on Debian storage.
+
+## /dev/shm
+
+DCAU creates the mount point in Android's volatile `/dev` if missing.
+The tree mounts a separate tmpfs there with `mode=1777,nosuid,nodev`.
+
+## Binder
+
+A plain bind of `/dev` omits separate binderfs mounts. DCAU binds
+`/dev/binderfs` separately when `/dev/binderfs/binder` exists so that
+[Android services](hardware.md) remain reachable.
+
+## Optional mounts in dcau.fstab
+
+The native launcher reads a trusted, user-written `dcau.fstab` beside
+the executable on each normal start, after shared storage and before
+sealing the root. First-use provisioning skips it. Omit the file to use
+the base layout alone.
+
+Each line has four whitespace-separated fields. For example, if these
+Android paths exist, a user might add the following mounts.
+
+```fstab
+# Android source     Debian target    Type    Options
+/data/local/models   /opt/models      none    bind,ro
+/data/local/work     /workspace       none    bind,rw
+/prism               /prism           none    rbind,ro
+```
+
+- Use absolute paths without spaces. A `#` starts a comment. There is
+  no escape syntax. The third field must be `none`.
+- Choose one of `bind` (directory or regular file) and `rbind` (directory
+  including submounts), plus one of `ro` and `rw`. The latter inherits
+  source permissions and flags, including any read-only restriction.
+  `ro` makes the new view read-only, including recursive submounts.
+- Use a target without symlinks, trailing slash, empty components, `.`
+  or `..`. Entries run in order. A target cannot hide an existing mount
+  at that path or below it, including earlier entries.
+- Missing target directories and file placeholders are created where
+  writable. Under a persistent directory such as /opt these remain on
+  disk. A bad entry stops startup before the command runs and reports
+  the line number. Earlier filesystem changes can persist.

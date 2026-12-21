@@ -1,0 +1,25 @@
+# Goal
+
+DCAU lets programs built and managed in Debian use the hardware and
+services of an Android phone. Android keeps managing the device, drivers,
+power and application framework. Debian supplies its standard arm64
+packages, development tools and user accounts.
+
+The launcher combines those environments at the filesystem boundary.
+It keeps Android libraries and system paths available to Android executables
+while Debian programs use Debian's own libraries and configuration.
+The [command bridge](environment.md) supplies the Android environment
+only when a program needs it.
+
+## Scope
+
+- Use stock Debian packages. Provision accounts, services and package
+  settings inside the [Debian image](image.md).
+- Give each invocation its own [mount layout](tree-layout.md) and hand
+  control directly to the requested program.
+- Keep both [hardware access paths](hardware.md) available. Prefer Android
+  services when the framework already coordinates access to a device.
+
+The shared kernel, process list, devices and network allow a privileged
+program in Debian to change the phone. The mount restrictions reduce
+accidental writes. They provide no security boundary against hostile root code.
