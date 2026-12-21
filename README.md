@@ -16,15 +16,44 @@ use Android commands such as `am`, `pm` and `dumpsys`.
 DCAU was tested on the LG G8 (Android 14) and Samsung Galaxy S21 FE
 (Android 15). The launcher builds the tree without BusyBox or a shell.
 
-## Install
+## Build
 
-From the repository root on the host, build the archive as root.
-Set `NDK` to the extracted NDK. Use an absolute output path in an existing
-directory. The example uses a Windows drive mounted in WSL.
+From the repository root on the host, build the Debian payload archive as
+root. Set `NDK` to the extracted NDK. Use an absolute output path in an
+existing directory. The example uses a Windows drive mounted in WSL.
 
 ```sh
 NDK=/path/to/android-ndk-r27c OUT=/mnt/c/path/dcau.tar.gz sh package.sh
 ```
+
+## Install
+
+The phone needs root access through `su`. Choose one of the methods below.
+
+### Android app
+
+Download `dcau-installer.apk` from the
+[latest release](https://github.com/jronminh/debian-chroot-android-unified-userspace/releases/latest)
+and install it on the phone. The app requires Android 10 or newer.
+
+Grant the app root access in Magisk. Magisk 31.1 and newer do not show a
+root prompt: open **Superuser > Grant Superuser** and enable DCAU. Older
+versions ask when the app first runs `su`.
+
+- **Install** downloads the latest `dcau.tar.gz` from GitHub, checks its
+  SHA-256 and installs it into `/data/local/chroot/debian`.
+- **Local file** installs a `.tar.gz` payload or backup stored on the
+  phone.
+- **Backup** writes a compressed copy of an installed tree to
+  `Download/dcau-backup-YYYYMMDD-HHMMSS.tar.gz`.
+- **Delete** removes `/data/local/chroot/debian`.
+
+Installation starts in an empty destination; delete an existing tree
+first to replace it. On failure the app reports the error and an
+incomplete installation can be deleted and retried. The app source and
+build script are in [android](android/).
+
+### ADB
 
 Connect the phone, authorize ADB and choose a **new** directory under a
 root-owned parent with mode 0700. Set `ANDROID_SERIAL` if multiple devices
