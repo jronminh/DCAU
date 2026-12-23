@@ -33,7 +33,7 @@ The phone needs root access through `su`. Choose one of the methods below.
 ### Android app
 
 Download `dcau-installer.apk` from the
-[latest release](https://github.com/jronminh/debian-chroot-android-unified-userspace/releases/latest)
+[latest release](https://github.com/jronminh/DCAU/releases/latest)
 and install it on the phone. The app requires Android 10 or newer.
 
 Grant the app root access in Magisk. Magisk 31.1 and newer do not show a

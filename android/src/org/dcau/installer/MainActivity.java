@@ -47,7 +47,7 @@ public class MainActivity extends Activity {
     private static final String DEST = "/data/local/chroot/debian";
     private static final String PARENT = "/data/local/chroot";
     private static final String BASE_URL =
-            "https://github.com/jronminh/debian-chroot-android-unified-userspace/releases/latest/download/";
+            "https://github.com/jronminh/DCAU/releases/latest/download/";
     private static final String ARCHIVE_NAME = "dcau.tar.gz";
     private static final String CHECKSUM_NAME = "dcau.tar.gz.sha256";
     private static final int REQUEST_LOCAL_FILE = 1001;
