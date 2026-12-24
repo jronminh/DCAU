@@ -4,7 +4,9 @@ import android.content.Context;
 import android.content.res.TypedArray;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -59,6 +61,27 @@ final class Views {
     static TextView code(Context context, String text) {
         TextView view = label(context, text, 13);
         view.setTypeface(Typeface.MONOSPACE);
+        return view;
+    }
+
+    static ImageButton button(Context context, int icon, String description, Runnable click) {
+        ImageButton view = new ImageButton(context);
+        view.setImageResource(icon);
+        view.setContentDescription(description);
+        view.setBackground(drawable(context, android.R.attr.selectableItemBackgroundBorderless));
+        view.setMinimumWidth(dp(context, 48));
+        view.setMinimumHeight(dp(context, 48));
+        view.setOnClickListener(v -> click.run());
+        return view;
+    }
+
+    /** A rounded area that stands out a little from what is behind it. */
+    static LinearLayout panel(Context context) {
+        LinearLayout view = column(context);
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(0x1F808080);
+        shape.setCornerRadius(dp(context, 12));
+        view.setBackground(shape);
         return view;
     }
 }

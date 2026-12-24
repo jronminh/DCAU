@@ -18,14 +18,15 @@ done.** Do not release from this branch.
 - [x] Remove `command/`. The app calls the launcher itself. Tried in the app on
   the XZ1 Compact on 2026-12-24: install, start, stop, commands, info, backup
   and upgrade from 0.1. Not tried: restore and delete.
-- [ ] Rebuild the app as one page of cards, as decided below. Check on a phone
-  with every item of a card, including restore and delete.
-- [x] Remove `setup/configure.sh`, which only called `launch --configure`.
+- [x] Rebuild the app as one page of cards, named DCAU Manager. Tried on the
+  XZ1 Compact on 2026-12-24 through a test APK: every item of a card, restore,
+  deleting a tree that is on, the time limit and an error in a card.
 
 ### Broken by the split
 
 - [ ] `README.md`, `spec/payload.md`, `spec/location.md` and `tests/README.md`
-  describe the old scripts, `FORMAT_VERSION`, `resume` and upgrades by path.
+  describe the old scripts, the old app, `FORMAT_VERSION`, `resume` and
+  upgrades by path.
 - [ ] `payload/package.sh` still writes `FORMAT_VERSION`, which nothing in
   `script/` reads.
 
@@ -43,9 +44,9 @@ done.** Do not release from this branch.
   card grows to show the output, and the next output replaces it. A command is
   one run of the launcher and belongs to the app. Other work belongs in a
   terminal emulator.
-- Proposed, not confirmed: the commands are running processes, disk space,
-  packages, network and Android access; they stop after 30 seconds; errors of
-  other actions appear in the card too.
+- The commands are running processes, disk space, packages, network and Android
+  access. They stop after 30 seconds. Errors of other actions appear in the
+  card in red until the next action. Refresh also clears every output.
 - One mksh script per function, grouped in `script/`. They are made for the
   app; `adb/` is a second way in. Scripts that build something stay beside
   what they build.

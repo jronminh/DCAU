@@ -20,9 +20,9 @@ final class Root {
             "su", "/system_ext/bin/su", "/system/bin/su", "/system/xbin/su", "/debug_ramdisk/su"
     };
     static final String DENIED =
-            "DCAU has no root access.\n\n"
+            "DCAU Manager has no root access.\n\n"
             + "Magisk 31.1 and newer do not show a root prompt. Open Magisk, go to "
-            + "Superuser > Grant Superuser and enable DCAU, then come back here.";
+            + "Superuser > Grant Superuser and enable DCAU Manager, then come back here.";
 
     private Root() {
     }
