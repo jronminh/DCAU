@@ -4,7 +4,7 @@ fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 off() { ./launch --no-android "$@"; }
 now() { date +%s%N | cut -c6-13; }
-seen='ls -d /system /vendor /apex /linkerconfig /product /system_ext /odm /storage /sdcard /.dcau 2>/dev/null | wc -l'
+seen='ls -d /system /vendor /apex /linkerconfig /product /system_ext /odm /storage /sdcard /.android 2>/dev/null | wc -l'
 
 ok "default session has Android" '[ "$(./launch getprop ro.product.model </dev/null)" = "$(getprop ro.product.model)" ] && [ $(./launch sh -c "$seen") -ge 8 ]'
 ok "default session has storage" './launch mountpoint -q /mnt/shared'

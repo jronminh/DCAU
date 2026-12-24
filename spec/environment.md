@@ -11,7 +11,7 @@ locale to `C.UTF-8`.
 ## Selected Android commands
 
 The Debian image provides twelve symlinks in `/usr/local/bin` pointing to
-`/.dcau/android`. This lets shells and programs find these commands by
+`/.android/run`. This lets shells and programs find these commands by
 name while keeping Android directories out of the Debian search path.
 
 | Purpose | Commands |
@@ -24,7 +24,7 @@ name while keeping Android directories out of the Debian search path.
 ### Execution
 
 On each normal start [android.c](../runtime/android.c) writes the Bash
-wrapper and `/.dcau/android.env` on the [root tmpfs](tree-layout.md#root-tmpfs-budget).
+wrapper and `/.android/env` on the [root tmpfs](tree-layout.md#root-tmpfs-budget).
 The launcher reads `PATH` from `/proc/1/environ` and collects exports from
 `/init.environ.rc` and `/data/system/environ/classpath`. Startup requires
 a PATH and absolute values for `BOOTCLASSPATH` and `ANDROID_ROOT`.

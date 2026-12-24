@@ -18,7 +18,7 @@ top-level directories and symlinks. The base layout omits Android's
 | Debian path | Source and policy |
 | --- | --- |
 | `/` | Private `tree-root` tmpfs, `size=128k,mode=0755`, read-only after assembly |
-| `/.dcau` | Directory on the root tmpfs containing the [Android command script and environment](environment.md#selected-android-commands) |
+| `/.android` | Directory on the root tmpfs containing the [Android command script and environment](environment.md#selected-android-commands) |
 | `/usr /etc /var /home /root /opt /srv ...` | Bind directories present in `rootfs/` writable with `suid,nodev`. Recreate its top-level symlinks. |
 | `/tmp`, `/run`, `/dev/shm` | Separate private writable tmpfs mounts |
 | `/system /vendor /apex /linkerconfig` | Recursive binds at the same paths, read-only including submounts |

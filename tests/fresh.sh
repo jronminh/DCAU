@@ -6,8 +6,8 @@ test "$(id -u)" = 0
 test "$(pwd)" = /
 test ! -e /provision
 test ! -e /usr/local/sbin/dcau-configure
-test "$(readlink /usr/local/bin/getprop)" = /.dcau/android
-test -x /.dcau/android
+test "$(readlink /usr/local/bin/getprop)" = /.android/run
+test -x /.android/run
 test -c /dev/binder
 mountpoint /mnt/shared
 test "$(stat -c %i /mnt/shared)" = "$(stat -c %i /storage/emulated/0)"

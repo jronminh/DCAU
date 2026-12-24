@@ -29,7 +29,7 @@ static void finish_file(FILE *fp, const char *path)
 // This script runs in Debian. Android services need pipes for regular files.
 static const char bridge[] =
     "#!/bin/bash\n"
-    "mapfile -t vars </.dcau/android.env\n"
+    "mapfile -t vars </.android/env\n"
     "run=(/usr/bin/env -i \"${vars[@]}\" \"/system/bin/${0##*/}\" \"$@\")\n"
     "relays=()\n"
     "if [ -f /dev/fd/0 ]; then exec < <(exec cat); fi\n"
@@ -93,15 +93,15 @@ static void write_environment(FILE *out)
 
 static void android_commands(void)
 {
-    if (mkdir(".dcau", 0755))
-        err(1, ".dcau");
-    FILE *fp = open_file(".dcau/android", "w");
+    if (mkdir(".android", 0755))
+        err(1, ".android");
+    FILE *fp = open_file(".android/run", "w");
     fputs(bridge, fp);
-    finish_file(fp, ".dcau/android");
-    fp = open_file(".dcau/android.env", "w");
+    finish_file(fp, ".android/run");
+    fp = open_file(".android/env", "w");
     write_environment(fp);
-    finish_file(fp, ".dcau/android.env");
-    if (chmod(".dcau/android", 0755) || chmod(".dcau/android.env", 0644))
+    finish_file(fp, ".android/env");
+    if (chmod(".android/run", 0755) || chmod(".android/env", 0644))
         err(1, "chmod Android command files");
 }
 

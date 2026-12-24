@@ -114,7 +114,11 @@ mkdir -p /mnt/shared
 # Android commands by name. The launcher writes the script at each start.
 for name in am pm cmd svc getprop dumpsys logcat settings content screencap input wm; do
     link=/usr/local/bin/$name
-    [ "$(readlink "$link" || :)" = /.dcau/android ] || ln -s /.dcau/android "$link"
+    case $(readlink "$link" || :) in
+        /.android/run) ;;
+        /.dcau/android) ln -sfn /.android/run "$link" ;; # DCAU 0.1
+        *) ln -s /.android/run "$link" ;;
+    esac
 done
 
 # DCAU 0.1 installed this script in the tree.

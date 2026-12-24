@@ -14,8 +14,9 @@ before=$(run sh -c 'getent shadow user; cat /etc/resolv.conf; cat /etc/ssh/sshd_
 snap >before.txt
 cp "$new" launch.new && chmod 755 launch.new && mv launch.new launch
 bin=./launch
-ok "new launcher runs the old tree" 'run getprop ro.product.model'
+ok "new launcher runs the old tree" 'run true'
 ok "configure" './launch --configure'
+ok "Android commands work" '[ "$(run getprop ro.product.model)" = "$(getprop ro.product.model)" ]'
 snap >after.txt
 echo "changed:"; diff -U0 before.txt after.txt | grep '^[-+][^-+]' | cut -c1-110
 after=$(run sh -c 'getent shadow user; cat /etc/resolv.conf; cat /etc/ssh/sshd_config.d/dcau.conf; ls -l /etc/service' | md5sum)
