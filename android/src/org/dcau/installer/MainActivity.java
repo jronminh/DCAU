@@ -300,6 +300,11 @@ public class MainActivity extends Activity implements Console.Listener {
                         Root.run(this, "stop", tree.name);
                         return null;
                     })));
+            // A tree is on while something runs in it.
+            if (tree.off()) item(menu, "Turn on", () -> work("Turning on…", () -> {
+                Root.run(this, "send", tree.name, useAndroid(tree) ? "yes" : "no", "exec sleep infinity");
+                return null;
+            }));
             item(menu, "Clear output", () -> {
                 console.stop();
                 work("Clearing…", () -> {

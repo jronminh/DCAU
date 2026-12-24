@@ -64,6 +64,9 @@ menu:
 
 - **Info** has the paths of `su`, the launcher and the rootfs, a command that
   opens a shell, and the SSH address while `sshd` runs. Tap one to copy it.
+- **Turn on** keeps the tree on in the background with `sleep infinity`.
+  Otherwise it is on only while a command or daemon runs. A restart of the
+  phone turns it off.
 - **Turn off** stops everything in the tree.
 - **Clear output** forgets the commands that have ended.
 - **Android inside** can be changed while the tree is off. Without it, the
