@@ -1,0 +1,37 @@
+#!/system/bin/sh
+# Run as Android root: sh device-test.sh DEVICE_SH PAYLOAD LAUNCH
+# Creates and deletes trees named dcau-test-*. Leaves all others alone.
+script=$1 payload=$2 launch=$3 fail=0 D=/data/local/chroot
+ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
+do_() { sh "$script" "$@" </dev/null; }
+field() { do_ list | awk -v t="$1" -v k="$2" -F= '/^TREE=/{on=($2==t)} on && $1==k {sub(/^[^=]*=/,""); print; exit}'; }
+others=$(ls "$D" | grep -v ^dcau-test-)
+a=dcau-test-a b=dcau-test-b
+line="echo \"it's\"; exec sleep 8101"
+
+ok "install" 'do_ install $a "$payload" && [ "$(field $a STATE)" = off ]'
+ok "existing trees are not overwritten" '! do_ install $a "$payload" 2>/dev/null && [ "$(field $a STATE)" = off ]'
+echo junk >junk
+ok "a bad archive leaves nothing" '! do_ install $b junk 2>/dev/null && [ ! -e $D/$b ]'
+ok "bad names are refused" '! do_ install ../x "$payload" 2>/dev/null && ! do_ delete .. 2>/dev/null && ! do_ delete "" 2>/dev/null && ! do_ delete . 2>/dev/null && ! do_ delete "a b" 2>/dev/null'
+ok "a missing tree is refused" '! do_ delete dcau-test-none 2>/dev/null'
+ok "run in the background" 'do_ run $a no "$line" && [ "$(field $a STATE)$(field $a ANDROID)" = onno ]'
+ok "sessions are listed" 'do_ list | grep -q "^SESSION=[0-9.]*	1	sleep 8101"'
+ok "a failing command is reported" '! do_ run $a yes "echo broken; exit 3" 2>err && grep -q broken err'
+ok "no delete or backup while on" '! do_ delete $a 2>/dev/null && ! do_ backup $a >/dev/null 2>&1 && [ -d $D/$a/rootfs/usr ]'
+ok "stop" 'do_ stop $a && [ "$(field $a STATE)" = off ]'
+echo mine >$D/$a/rootfs/home/user/note; chown 2000:2000 $D/$a/rootfs/home/user/note
+ok "backup" 'do_ backup $a >backup.tar.gz'
+ok "restore under another name" 'do_ install $b "$PWD/backup.tar.gz" && [ "$(field $b STATE)" = off ]'
+ok "the copy is complete" '(cd $D/$a/rootfs && find . -path ./dev -prune -o -exec stat -c "%a %u:%g %F %N" {} + | sort) >1; (cd $D/$b/rootfs && find . -path ./dev -prune -o -exec stat -c "%a %u:%g %F %N" {} + | sort) >2; cmp 1 2'
+ok "the copy works" '[ "$($D/$b/launch runuser -l user -c "cat note" </dev/null)" = mine ]'
+ok "upgrade" 'do_ upgrade $D/$b "$launch" $(sha256sum <"$launch" | cut -d" " -f1) >/dev/null && [ -e $D/$b/launch.old ]'
+ok "a damaged launcher is refused" '! do_ upgrade $D/$b junk $(sha256sum <"$launch" | cut -d" " -f1) 2>/dev/null && [ ! -e $D/$b/launch.new ] && [ "$(field $b STATE)" = off ]'
+ok "delete one" 'do_ delete $b && [ ! -e $D/$b ] && [ -d $D/$a/rootfs/usr ]'
+mkdir $D/$a/rootfs/provision; touch $D/$a/rootfs/provision/new
+ok "resume" '[ "$(field $a STATE)" = new ] && do_ resume $a >/dev/null && [ "$(field $a STATE)" = off ]'
+do_ delete $a
+ok "other trees are untouched" '[ "$(ls "$D")" = "$others" ]'
+rm -f junk err 1 2 backup.tar.gz
+[ $fail = 0 ] && echo device-verified
+exit $fail

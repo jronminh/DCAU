@@ -2,937 +2,639 @@ package org.dcau.installer;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ContentValues;
-import android.content.Context;
-import android.content.DialogInterface;
 import android.content.Intent;
-import android.database.Cursor;
+import android.content.SharedPreferences;
+import android.content.res.TypedArray;
 import android.graphics.Typeface;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.PowerManager;
 import android.provider.MediaStore;
-import android.provider.OpenableColumns;
+import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
 import java.util.Date;
-import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Locale;
-import java.util.Map;
+import java.util.Set;
 
+/** Lists the trees in /data/local/chroot and manages one of them at a time. */
 public class MainActivity extends Activity {
-    private static final String DEST = "/data/local/chroot/debian";
-    private static final String PARENT = "/data/local/chroot";
-    private static final String BASE_URL =
-            "https://github.com/jronminh/DCAU/releases/latest/download/";
-    private static final String ARCHIVE_NAME = "dcau.tar.gz";
-    private static final String CHECKSUM_NAME = "dcau.tar.gz.sha256";
-    private static final int REQUEST_LOCAL_FILE = 1001;
-    private static final String ROOT_DENIED =
-            "Root access denied.\n\n"
-            + "Magisk 31.1 and newer do not show a root prompt. Open Magisk, go to "
-            + "Superuser > Grant Superuser, enable DCAU, then reopen this app.\n\n"
-            + "(Older Magisk versions: allow the root request when prompted.)";
+    private static final int REQUEST_ARCHIVE = 1;
+    private static final int MATCH = LinearLayout.LayoutParams.MATCH_PARENT;
+    private static final int WRAP = LinearLayout.LayoutParams.WRAP_CONTENT;
 
-    private static final String STATUS_SCRIPT =
-            "export PATH=/system/bin:/system/xbin:/system_ext/bin:$PATH\n" +
-            "D=/data/local/chroot/debian\n" +
-            "if [ ! -e \"$D\" ]; then echo STATE=absent; exit 0; fi\n" +
-            "if [ -f \"$D/rootfs/provision/started\" ] && [ ! -f \"$D/rootfs/provision/complete\" ]; then\n" +
-            "  echo STATE=incomplete\n" +
-            // DCAU 0.1 named the launcher dcau.
-            "elif { [ -x \"$D/launch\" ] || [ -x \"$D/dcau\" ]; } && [ -d \"$D/rootfs\" ]; then\n" +
-            "  echo STATE=installed\n" +
-            "else\n" +
-            "  echo STATE=incomplete\n" +
-            "fi\n" +
-            "if [ -f \"$D/payload.info\" ]; then echo INFO_BEGIN; cat \"$D/payload.info\"; echo INFO_END; fi\n";
-
-    private static final String DELETE_SCRIPT =
-            "set -e\n" +
-            "export PATH=/system/bin:/system/xbin:/system_ext/bin:$PATH\n" +
-            "[ \"$(id -u)\" = 0 ] || { echo 'not root' >&2; exit 1; }\n" +
-            "rm -rf /data/local/chroot/debian\n" +
-            "echo DCAU_DELETE_OK\n";
-
-    private enum State { UNKNOWN, ABSENT, INSTALLED, INCOMPLETE }
-
-    private static final class ShellResult {
-        final int code;
-        final String output;
-
-        ShellResult(int code, String output) {
-            this.code = code;
-            this.output = output;
-        }
+    private interface Work {
+        /** Returns a message for the user, or null. */
+        String run() throws Exception;
     }
 
-    private static final class StatusResult {
-        boolean ok;
-        State state;
-        String error;
-        final Map<String, String> info = new LinkedHashMap<String, String>();
-    }
-
-    private interface Progress {
-        void update(long done, long total);
-    }
-
-    private TextView statusView;
-    private TextView detailView;
-    private ProgressBar progressBar;
-    private Button installButton;
-    private Button localButton;
-    private Button backupButton;
-    private Button deleteButton;
+    private LinearLayout page;
+    private TextView progressText;
+    private View progress;
+    private SharedPreferences settings;
     private PowerManager.WakeLock wakeLock;
-    private State state = State.UNKNOWN;
-    private volatile boolean busy;
-    private volatile boolean checking;
-    private volatile String lastBackupName;
+
+    private Tree.Listing listing;
+    private String error;
+    /** The tree on screen, or null for the list. */
+    private String selected;
+    /** The name typed before choosing an archive. */
+    private String newName;
+    private String ownVersion = "";
+    private String ownRevision = "";
+    private boolean busy;
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setContentView(buildContent());
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        settings = getSharedPreferences("trees", MODE_PRIVATE);
+        wakeLock = getSystemService(PowerManager.class)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "dcau:work");
+        wakeLock.setReferenceCounted(false);
+        if (saved != null) {
+            selected = saved.getString("selected");
+            newName = saved.getString("newName");
+        }
+        try {
+            for (String line : Root.text(this, "payload.info").split("\n")) {
+                if (line.startsWith("DCAU_VERSION=")) ownVersion = line.substring(13);
+                if (line.startsWith("REVISION=")) ownRevision = line.substring(9);
+            }
+        } catch (IOException e) {
+            error = e.getMessage();
+        }
+
+        LinearLayout root = column();
+        root.setFitsSystemWindows(true);
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(20), dp(8), dp(20), dp(8));
+        bar.addView(new ProgressBar(this), new LinearLayout.LayoutParams(dp(24), dp(24)));
+        progressText = label("", 14);
+        progressText.setPadding(dp(12), 0, 0, 0);
+        bar.addView(progressText);
+        progress = bar;
+        page = column();
+        page.setPadding(dp(20), dp(16), dp(20), dp(24));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(page);
+        root.addView(scroll, new LinearLayout.LayoutParams(MATCH, 0, 1));
+        root.addView(progress);
+        setContentView(root);
+        progress.setVisibility(View.GONE);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putString("selected", selected);
+        state.putString("newName", newName);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (!busy) refresh();
+        refresh();
     }
 
     @Override
-    protected void onDestroy() {
-        if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
-        super.onDestroy();
+    public void onBackPressed() {
+        if (selected == null) {
+            super.onBackPressed();
+        } else if (!busy) {
+            show(null);
+        }
     }
 
-    private View buildContent() {
-        int pad = dp(20);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(pad, pad, pad, pad);
-        root.setBackgroundColor(0xFFFFFFFF);
+    // Work
 
-        TextView title = new TextView(this);
-        title.setText("DCAU");
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setTextColor(0xFF111111);
-        root.addView(title);
-
-        statusView = new TextView(this);
-        statusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        statusView.setTextColor(0xFF111111);
-        statusView.setPadding(0, dp(12), 0, dp(8));
-        root.addView(statusView);
-
-        progressBar = new ProgressBar(this);
-        progressBar.setIndeterminate(true);
-        progressBar.setVisibility(View.GONE);
-        LinearLayout.LayoutParams progressParams =
-                new LinearLayout.LayoutParams(dp(28), dp(28));
-        progressParams.gravity = Gravity.CENTER_HORIZONTAL;
-        progressParams.bottomMargin = dp(8);
-        root.addView(progressBar, progressParams);
-
-        detailView = new TextView(this);
-        detailView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        detailView.setTextColor(0xFF333333);
-        detailView.setTextIsSelectable(true);
-        detailView.setLineSpacing(0, 1.15f);
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(detailView);
-        LinearLayout.LayoutParams scrollParams =
-                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-        root.addView(scroll, scrollParams);
-
-        LinearLayout topRow = new LinearLayout(this);
-        topRow.setOrientation(LinearLayout.HORIZONTAL);
-        topRow.setPadding(0, dp(12), 0, 0);
-        installButton = new Button(this);
-        installButton.setText("Install");
-        installButton.setEnabled(false);
-        installButton.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                startInstall();
-            }
-        });
-        topRow.addView(installButton, weighted());
-        localButton = new Button(this);
-        localButton.setText("Local file");
-        localButton.setEnabled(false);
-        localButton.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                pickLocalFile();
-            }
-        });
-        LinearLayout.LayoutParams localParams = weighted();
-        localParams.leftMargin = dp(12);
-        topRow.addView(localButton, localParams);
-        root.addView(topRow);
-
-        LinearLayout bottomRow = new LinearLayout(this);
-        bottomRow.setOrientation(LinearLayout.HORIZONTAL);
-        bottomRow.setPadding(0, dp(4), 0, 0);
-        backupButton = new Button(this);
-        backupButton.setText("Backup");
-        backupButton.setEnabled(false);
-        backupButton.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                startBackup();
-            }
-        });
-        bottomRow.addView(backupButton, weighted());
-        deleteButton = new Button(this);
-        deleteButton.setText("Delete");
-        deleteButton.setEnabled(false);
-        deleteButton.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                confirmDelete();
-            }
-        });
-        LinearLayout.LayoutParams deleteParams = weighted();
-        deleteParams.leftMargin = dp(12);
-        bottomRow.addView(deleteButton, deleteParams);
-        root.addView(bottomRow);
-        return root;
+    private void refresh() {
+        work("Reading the trees…", () -> null);
     }
 
-    private LinearLayout.LayoutParams weighted() {
-        return new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    /** Runs work outside the UI thread, then reads all trees again. */
+    private void work(String text, Work work) {
+        if (busy) return;
+        busy = true;
+        error = null;
+        progressText.setText(text);
+        progress.setVisibility(View.VISIBLE);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        wakeLock.acquire(60 * 60 * 1000L);
+        draw();
+        new Thread(() -> {
+            String message = null;
+            String failure = null;
+            Tree.Listing result = null;
+            try {
+                message = work.run();
+            } catch (Exception e) {
+                failure = describe(e);
+            }
+            try {
+                result = Tree.parse(Root.run(this, "list"));
+            } catch (Exception e) {
+                if (failure == null) failure = describe(e);
+            }
+            String done = message;
+            String failed = failure;
+            Tree.Listing trees = result;
+            runOnUiThread(() -> {
+                busy = false;
+                wakeLock.release();
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                progress.setVisibility(View.GONE);
+                listing = trees;
+                error = failed;
+                if (trees != null && selected != null && trees.find(selected) == null) selected = null;
+                if (done != null) Toast.makeText(this, done, Toast.LENGTH_LONG).show();
+                if (!isDestroyed()) draw();
+            });
+        }).start();
     }
+
+    private void progress(String text) {
+        runOnUiThread(() -> progressText.setText(text));
+    }
+
+    private static String describe(Exception e) {
+        String message = e.getMessage();
+        return message == null || message.isEmpty() ? e.toString() : message;
+    }
+
+    private static String megabytes(long bytes) {
+        return String.format(Locale.US, "%.1f MB", bytes / 1048576.0);
+    }
+
+    // Pages
+
+    private void show(String name) {
+        selected = name;
+        error = null;
+        draw();
+    }
+
+    private void draw() {
+        page.removeAllViews();
+        Tree tree = listing == null || selected == null ? null : listing.find(selected);
+        if (tree == null) {
+            drawList();
+        } else {
+            drawTree(tree);
+        }
+        if (busy) disable(page);
+    }
+
+    private void disable(View view) {
+        if (view instanceof LinearLayout) {
+            LinearLayout group = (LinearLayout) view;
+            for (int i = 0; i < group.getChildCount(); i++) disable(group.getChildAt(i));
+        }
+        if (view.isClickable()) view.setEnabled(false);
+    }
+
+    private void drawError() {
+        if (error == null) return;
+        TextView view = label(error, 14);
+        view.setTextColor(0xFFD32F2F);
+        view.setTextIsSelectable(true);
+        view.setPadding(0, dp(12), 0, dp(4));
+        page.addView(view);
+    }
+
+    private void drawList() {
+        page.addView(title("DCAU"));
+        page.addView(faint("Version " + ownVersion));
+        drawError();
+        if (listing != null) {
+            for (Tree tree : listing.trees) {
+                LinearLayout row = row(() -> show(tree.name));
+                row.addView(label(tree.name, 18));
+                row.addView(faint(tree.stateText()));
+                page.addView(row);
+            }
+            if (listing.trees.isEmpty()) {
+                TextView empty = label("There are no trees yet.", 16);
+                empty.setPadding(0, dp(20), 0, dp(8));
+                page.addView(empty);
+            }
+            page.addView(button("Install a new tree", this::askName));
+        }
+        page.addView(button("Refresh", this::refresh));
+    }
+
+    private void drawTree(Tree tree) {
+        page.addView(title(tree.name));
+        page.addView(label(tree.stateText(), 16));
+        StringBuilder facts = new StringBuilder();
+        if (!tree.debian.isEmpty()) facts.append("Debian ").append(tree.debian).append('\n');
+        if (!tree.version.isEmpty()) {
+            facts.append("DCAU ").append(tree.version).append(" (").append(tree.revision).append(")\n");
+        }
+        if (tree.on()) facts.append(tree.android ? "Android is available inside\n" : "Without Android\n");
+        page.addView(faint(facts.append(tree.path()).toString()));
+        drawError();
+
+        if (tree.state.equals("unknown")) {
+            page.addView(note("This directory has a rootfs but no launcher that the app knows. "
+                    + "It can only be managed by hand."));
+        } else if (tree.unfinished()) {
+            page.addView(note("The installation was interrupted. It continues where it stopped."));
+            page.addView(button("Resume", () -> work("Configuring Debian…", () -> {
+                Root.run(this, "resume", tree.name);
+                return null;
+            })));
+            page.addView(button("Delete", () -> confirmDelete(tree)));
+        } else if (tree.old()) {
+            if (tree.state.equals("old-on")) {
+                page.addView(note("This tree was started by DCAU 0.1, which cannot stop it. "
+                        + "Restart the phone to turn it off."));
+            }
+            drawAccess(tree);
+            drawMaintenance(tree);
+        } else if (tree.on() || tree.off()) {
+            drawPower(tree);
+            drawAccess(tree);
+            drawMaintenance(tree);
+        } else {
+            page.addView(note("The tree is starting, stopping or being installed."));
+        }
+        page.addView(button("Refresh", this::refresh));
+    }
+
+    private void drawPower(Tree tree) {
+        if (tree.on()) {
+            page.addView(section("Sessions"));
+            for (Tree.Session session : tree.sessions) {
+                LinearLayout line = new LinearLayout(this);
+                line.setGravity(Gravity.CENTER_VERTICAL);
+                LinearLayout text = column();
+                text.addView(code(session.command));
+                text.addView(faint(session.processes.equals("1")
+                        ? "1 process" : session.processes + " processes"));
+                line.addView(text, new LinearLayout.LayoutParams(0, WRAP, 1));
+                line.addView(button("Stop", () -> work("Stopping…", () -> {
+                    Root.run(this, "stop", tree.name, session.id);
+                    return null;
+                })), new LinearLayout.LayoutParams(WRAP, WRAP));
+                page.addView(line);
+            }
+            page.addView(button("Turn off", () -> confirm("Turn off " + tree.name + "?",
+                    "Everything running in this tree is stopped.", "Turn off",
+                    () -> work("Turning off…", () -> {
+                        Root.run(this, "stop", tree.name);
+                        return null;
+                    }))));
+        }
+
+        page.addView(section("Run in the background"));
+        EditText command = new EditText(this);
+        command.setTypeface(Typeface.MONOSPACE);
+        command.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        command.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        command.setHint("For example: service ssh start");
+        command.setText(settings.getString("command:" + tree.name, ""));
+        page.addView(command);
+        if (tree.off()) {
+            Switch android = new Switch(this);
+            android.setText("Make Android available inside");
+            android.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+            android.setPadding(dp(4), dp(8), dp(4), dp(8));
+            android.setChecked(useAndroid(tree));
+            android.setOnCheckedChangeListener((view, on) -> {
+                settings.edit().putBoolean("android:" + tree.name, on)
+                        .putString("command:" + tree.name, command.getText().toString()).apply();
+                draw();
+            });
+            page.addView(android);
+        }
+        page.addView(button("Run", () -> {
+            String line = command.getText().toString().trim();
+            if (line.isEmpty()) {
+                command.setError("Enter a command");
+                return;
+            }
+            settings.edit().putString("command:" + tree.name, line).apply();
+            // A tree that is on keeps the choice it was started with.
+            String android = (tree.on() ? tree.android : useAndroid(tree)) ? "yes" : "no";
+            work("Starting…", () -> {
+                Root.run(this, "run", tree.name, android, line);
+                return null;
+            });
+        }));
+    }
+
+    private boolean useAndroid(Tree tree) {
+        return settings.getBoolean("android:" + tree.name, true);
+    }
+
+    private void drawAccess(Tree tree) {
+        page.addView(section("Access"));
+        page.addView(faint("Tap a command to copy it."));
+        String launcher = tree.launcher();
+        if (tree.off() && !useAndroid(tree) || tree.on() && !tree.android) launcher += " --no-android";
+        if (!tree.user.isEmpty()) {
+            String login = "su -c '" + launcher + " runuser -l " + tree.user + "'";
+            access("Terminal on this phone", login);
+            access("From a computer", "adb shell -t \"" + login + "\"");
+        }
+        access("As root", "su -c '" + launcher + "'");
+        if (!tree.on()) return;
+        Set<String> commands = new LinkedHashSet<>();
+        String user = tree.user.isEmpty() ? "root" : tree.user;
+        for (String socket : tree.ssh) {
+            int split = socket.lastIndexOf(':');
+            if (split < 0) continue;
+            String host = socket.substring(0, split);
+            String port = socket.substring(split + 1);
+            if (host.equals("0.0.0.0") || host.equals("::") || host.equals("[::]") || host.equals("*")) {
+                for (String address : listing.addresses) {
+                    commands.add("ssh -p " + port + " " + user + "@" + address);
+                }
+            } else {
+                commands.add("ssh -p " + port + " " + user + "@" + host);
+            }
+        }
+        for (String command : commands) access("SSH", command);
+    }
+
+    private void access(String name, String command) {
+        LinearLayout row = row(() -> {
+            getSystemService(ClipboardManager.class)
+                    .setPrimaryClip(ClipData.newPlainText(name, command));
+            // Android 13 and newer confirm the copy themselves.
+            if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show();
+        });
+        row.addView(faint(name));
+        row.addView(code(command));
+        page.addView(row);
+    }
+
+    private void drawMaintenance(Tree tree) {
+        page.addView(section("Maintenance"));
+        boolean current = tree.version.equals(ownVersion) && tree.revision.equals(ownRevision);
+        if (tree.old() || !current) {
+            page.addView(button("Install launcher " + ownVersion + " (" + ownRevision + ")",
+                    () -> confirm("Replace the launcher of " + tree.name + "?",
+                            "Debian and all files in the tree are kept, and so is the current launcher. "
+                                    + "Programs that are running continue.",
+                            "Replace", () -> upgrade(tree))));
+        }
+        if (tree.state.equals("old-on")) return;
+        page.addView(button("Back up", () -> {
+            if (tree.on()) {
+                confirm("Turn off " + tree.name + " and back it up?",
+                        "Everything running in this tree is stopped first.",
+                        "Turn off and back up", () -> backup(tree));
+            } else {
+                backup(tree);
+            }
+        }));
+        if (!tree.old()) {
+            page.addView(button("Configure again", () -> work("Configuring…", () -> {
+                Root.run(this, "configure", tree.name);
+                return "Configured " + tree.name;
+            })));
+        }
+        page.addView(button("Delete", () -> confirmDelete(tree)));
+    }
+
+    // Actions
+
+    private void askName() {
+        EditText name = new EditText(this);
+        name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        name.setSingleLine();
+        String free = "debian";
+        for (int i = 2; listing.find(free) != null; i++) free = "debian" + i;
+        name.setText(free);
+        name.setSelection(free.length());
+        LinearLayout box = column();
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        box.addView(name);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Install a new tree")
+                .setMessage("Name of the directory in " + Tree.PARENT)
+                .setView(box)
+                .setPositiveButton("Install", null)
+                .setNeutralButton("From a backup", null)
+                .setNegativeButton("Cancel", null)
+                .create();
+        dialog.show();
+        // Set here so that a bad name keeps the dialog open.
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            if (!accept(name)) return;
+            dialog.dismiss();
+            install(newName, null);
+        });
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> {
+            if (!accept(name)) return;
+            dialog.dismiss();
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            startActivityForResult(intent, REQUEST_ARCHIVE);
+        });
+    }
+
+    private boolean accept(EditText field) {
+        String name = field.getText().toString().trim();
+        if (!name.matches("[A-Za-z0-9][A-Za-z0-9._-]*")) {
+            field.setError("Use letters, digits, dots, dashes and underscores");
+        } else if (listing != null && listing.find(name) != null) {
+            field.setError("This name is taken");
+        } else {
+            newName = name;
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        if (request != REQUEST_ARCHIVE || result != RESULT_OK || data == null) return;
+        if (data.getData() != null && newName != null) install(newName, data.getData());
+    }
+
+    private void install(String name, Uri source) {
+        work("Preparing…", () -> {
+            InputStream in = source == null
+                    ? getAssets().open("payload.bin") : getContentResolver().openInputStream(source);
+            if (in == null) throw new IOException("The file cannot be opened");
+            File archive = Root.save(this, in, "archive.tar.gz",
+                    bytes -> progress("Preparing… " + megabytes(bytes)));
+            try {
+                progress("Installing " + name + "…");
+                Root.run(this, "install", name, archive.getPath());
+            } finally {
+                archive.delete();
+            }
+            settings.edit().remove("command:" + name).remove("android:" + name).apply();
+            return "Installed " + name;
+        });
+    }
+
+    private void upgrade(Tree tree) {
+        work("Replacing the launcher…", () -> {
+            File launcher = Root.save(this, getAssets().open("launch"), "launch", null);
+            try {
+                MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                byte[] buffer = new byte[65536];
+                try (InputStream in = getAssets().open("launch")) {
+                    int n;
+                    while ((n = in.read(buffer)) > 0) digest.update(buffer, 0, n);
+                }
+                StringBuilder hash = new StringBuilder();
+                for (byte b : digest.digest()) hash.append(String.format("%02x", b & 0xff));
+                Root.run(this, "upgrade", tree.path(), launcher.getPath(), hash.toString());
+            } finally {
+                launcher.delete();
+            }
+            return "Replaced the launcher of " + tree.name;
+        });
+    }
+
+    private void backup(Tree tree) {
+        String file = tree.name + "-"
+                + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + ".tar.gz";
+        work("Backing up…", () -> {
+            if (tree.on()) Root.run(this, "stop", tree.name);
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.MediaColumns.DISPLAY_NAME, file);
+            values.put(MediaStore.MediaColumns.MIME_TYPE, "application/gzip");
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+            values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            if (uri == null) throw new IOException("Cannot create a file in Download");
+            boolean complete = false;
+            try {
+                try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                    Root.run(this, out, bytes -> progress("Backing up… " + megabytes(bytes)),
+                            "backup", tree.name);
+                }
+                values.clear();
+                values.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                getContentResolver().update(uri, values, null, null);
+                complete = true;
+            } finally {
+                if (!complete) getContentResolver().delete(uri, null, null);
+            }
+            return "Saved Download/" + file;
+        });
+    }
+
+    private void confirmDelete(Tree tree) {
+        confirm("Delete " + tree.name + "?",
+                (tree.on() ? "Everything running in this tree is stopped. " : "")
+                        + "All its files, including the home directories, are erased. "
+                        + "This cannot be undone.",
+                "Delete", () -> work("Deleting…", () -> {
+                    if (tree.on()) Root.run(this, "stop", tree.name);
+                    Root.run(this, "delete", tree.name);
+                    settings.edit().remove("command:" + tree.name)
+                            .remove("android:" + tree.name).apply();
+                    return "Deleted " + tree.name;
+                }));
+    }
+
+    private void confirm(String title, String message, String action, Runnable run) {
+        new AlertDialog.Builder(this).setTitle(title).setMessage(message)
+                .setPositiveButton(action, (dialog, which) -> run.run())
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    // Views
 
     private int dp(int value) {
         return (int) TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics());
     }
 
-    private void setButtons(boolean install, boolean local, boolean backup, boolean delete) {
-        installButton.setEnabled(install);
-        localButton.setEnabled(local);
-        backupButton.setEnabled(backup);
-        deleteButton.setEnabled(delete);
+    private LinearLayout column() {
+        LinearLayout view = new LinearLayout(this);
+        view.setOrientation(LinearLayout.VERTICAL);
+        return view;
     }
 
-    private void refresh() {
-        if (busy || checking) return;
-        checking = true;
-        statusView.setText("Checking...");
-        detailView.setText("");
-        setButtons(false, false, false, false);
-        progressBar.setVisibility(View.GONE);
-        new Thread(new Runnable() {
-            public void run() {
-                final StatusResult result = readStatus();
-                runOnUiThread(new Runnable() {
-                    public void run() {
-                        checking = false;
-                        if (!busy) applyStatus(result, null);
-                    }
-                });
-            }
-        }).start();
+    private LinearLayout row(Runnable click) {
+        LinearLayout view = column();
+        view.setPadding(dp(4), dp(10), dp(4), dp(10));
+        TypedArray style = obtainStyledAttributes(new int[] {android.R.attr.selectableItemBackground});
+        view.setBackground(style.getDrawable(0));
+        style.recycle();
+        view.setOnClickListener(v -> click.run());
+        return view;
     }
 
-    private StatusResult readStatus() {
-        return parseStatus(runRoot(STATUS_SCRIPT));
+    private TextView label(String text, int size) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
+        TypedArray style = obtainStyledAttributes(new int[] {android.R.attr.textColorPrimary});
+        view.setTextColor(style.getColorStateList(0));
+        style.recycle();
+        return view;
     }
 
-    private StatusResult parseStatus(ShellResult result) {
-        StatusResult status = new StatusResult();
-        if (result.code != 0) {
-            status.ok = false;
-            status.error = result.output.length() > 0
-                    ? result.output
-                    : "su exited with code " + result.code;
-            return status;
-        }
-        String stateName = null;
-        boolean inInfo = false;
-        for (String line : result.output.split("\n", -1)) {
-            if (line.endsWith("\r")) line = line.substring(0, line.length() - 1);
-            if (line.equals("INFO_BEGIN")) {
-                inInfo = true;
-            } else if (line.equals("INFO_END")) {
-                inInfo = false;
-            } else if (inInfo) {
-                int eq = line.indexOf('=');
-                if (eq > 0) {
-                    status.info.put(line.substring(0, eq).trim(), line.substring(eq + 1).trim());
-                }
-            } else if (line.startsWith("STATE=")) {
-                stateName = line.substring("STATE=".length()).trim();
-            }
-        }
-        if ("absent".equals(stateName)) {
-            status.state = State.ABSENT;
-        } else if ("installed".equals(stateName)) {
-            status.state = State.INSTALLED;
-        } else if ("incomplete".equals(stateName)) {
-            status.state = State.INCOMPLETE;
-        } else {
-            status.ok = false;
-            status.error = "unexpected status output: " + result.output;
-            return status;
-        }
-        status.ok = true;
-        return status;
+    private TextView faint(String text) {
+        TextView view = label(text, 14);
+        view.setAlpha(0.7f);
+        return view;
     }
 
-    private static String rootMessage(String error) {
-        if (error != null && error.contains("Permission denied")) return ROOT_DENIED;
-        return error;
+    private TextView note(String text) {
+        TextView view = label(text, 15);
+        view.setPadding(0, dp(16), 0, dp(8));
+        return view;
     }
 
-    private void applyStatus(StatusResult result, String error) {
-        if (!result.ok) {
-            state = State.UNKNOWN;
-            statusView.setText("Error");
-            detailView.setText(rootMessage(result.error));
-            setButtons(true, true, false, false);
-            return;
-        }
-        state = result.state;
-        if (state == State.ABSENT) {
-            statusView.setText("Not installed");
-            detailView.setText("No installation at " + DEST
-                    + ".\nPress Install to download the latest payload, or Local file to install an archive from this phone.");
-            setButtons(true, true, false, false);
-        } else if (state == State.INSTALLED) {
-            statusView.setText("Installed");
-            detailView.setText(formatInfo(result.info));
-            setButtons(false, false, true, true);
-        } else {
-            statusView.setText("Incomplete installation");
-            detailView.setText("The installation at " + DEST
-                    + " is incomplete or failed.\nDelete it and install again.");
-            setButtons(false, false, false, true);
-        }
-        if (error != null) {
-            statusView.setText("Error");
-            detailView.setText(rootMessage(error));
-        }
+    private TextView title(String text) {
+        TextView view = label(text, 26);
+        view.setTypeface(Typeface.DEFAULT_BOLD);
+        return view;
     }
 
-    private String formatInfo(Map<String, String> info) {
-        StringBuilder sb = new StringBuilder();
-        String debian = info.get("DEBIAN_VERSION");
-        String codename = info.get("DEBIAN_CODENAME");
-        String arch = info.get("ARCH");
-        if (debian != null) {
-            sb.append("Debian ").append(debian);
-            if (codename != null) sb.append(" (").append(codename).append(")");
-            if (arch != null) sb.append(" ").append(arch);
-            sb.append("\n");
-        }
-        String version = info.get("DCAU_VERSION");
-        String revision = info.get("REVISION");
-        if (version != null) {
-            sb.append("DCAU ").append(version);
-            if (revision != null) sb.append(" (").append(revision).append(")");
-            sb.append("\n");
-        }
-        String built = info.get("BUILD_DATE");
-        if (built != null) sb.append("Built ").append(built).append("\n");
-        sb.append("Path ").append(DEST);
-        if (lastBackupName != null) {
-            sb.append("\nLast backup: Download/").append(lastBackupName);
-        }
-        return sb.toString();
+    private TextView section(String text) {
+        TextView view = label(text, 18);
+        view.setTypeface(Typeface.DEFAULT_BOLD);
+        view.setPadding(0, dp(24), 0, dp(4));
+        return view;
     }
 
-    private void setWorking(boolean working) {
-        busy = working;
-        progressBar.setVisibility(working ? View.VISIBLE : View.GONE);
-        if (working) {
-            setButtons(false, false, false, false);
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            if (wakeLock == null) {
-                PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
-                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "dcau:installer");
-                wakeLock.setReferenceCounted(false);
-            }
-            if (!wakeLock.isHeld()) wakeLock.acquire(60 * 60 * 1000L);
-        } else {
-            if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
-            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        }
+    private TextView code(String text) {
+        TextView view = label(text, 14);
+        view.setTypeface(Typeface.MONOSPACE);
+        return view;
     }
 
-    private void postProgress(final String status, final String detail) {
-        runOnUiThread(new Runnable() {
-            public void run() {
-                if (busy) {
-                    statusView.setText(status);
-                    detailView.setText(detail);
-                }
-            }
-        });
-    }
-
-    private void startInstall() {
-        if (busy) return;
-        lastBackupName = null;
-        setWorking(true);
-        statusView.setText("Downloading...");
-        detailView.setText("");
-        new Thread(new Runnable() {
-            public void run() {
-                installFlow();
-            }
-        }).start();
-    }
-
-    private void installFlow() {
-        File archive = new File(getCacheDir(), ARCHIVE_NAME);
-        String error = null;
-        try {
-            postProgress("Downloading checksum...", "");
-            String expected = parseSha256(downloadText(BASE_URL + CHECKSUM_NAME));
-
-            postProgress("Downloading payload...", "Starting download...");
-            downloadFile(BASE_URL + ARCHIVE_NAME, archive, new Progress() {
-                public void update(long done, long total) {
-                    postProgress("Downloading payload...", formatProgress(done, total));
-                }
-            });
-
-            postProgress("Verifying...", "Checking SHA-256");
-            String actual = sha256(archive);
-            if (!actual.equalsIgnoreCase(expected)) {
-                throw new IOException("SHA-256 mismatch: expected " + expected + ", got " + actual);
-            }
-
-            postProgress("Installing...",
-                    "Extracting the payload and provisioning Debian. This takes about a minute.");
-            ShellResult result = runRoot(installScript(archive));
-            if (result.code != 0) {
-                throw new IOException("Install failed (exit " + result.code + ")"
-                        + outputDetail(result.output));
-            }
-        } catch (Exception e) {
-            error = describe(e);
-        }
-        archive.delete();
-        StatusResult status = readStatus();
-        finishWork(status, error);
-    }
-
-    private void pickLocalFile() {
-        if (busy) return;
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("*/*");
-        try {
-            startActivityForResult(intent, REQUEST_LOCAL_FILE);
-        } catch (Exception e) {
-            showErrorToast("Cannot open file picker: " + describe(e));
-        }
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQUEST_LOCAL_FILE || resultCode != RESULT_OK || data == null) {
-            return;
-        }
-        final Uri uri = data.getData();
-        if (uri == null) return;
-        if (busy) return;
-        lastBackupName = null;
-        setWorking(true);
-        statusView.setText("Copying local file...");
-        detailView.setText("");
-        new Thread(new Runnable() {
-            public void run() {
-                localInstallFlow(uri);
-            }
-        }).start();
-    }
-
-    private void localInstallFlow(Uri uri) {
-        File archive = new File(getCacheDir(), "local-archive.tar.gz");
-        String error = null;
-        try {
-            String displayName = "local file";
-            long knownSize = -1;
-            Cursor cursor = getContentResolver().query(uri, null, null, null, null);
-            if (cursor != null) {
-                try {
-                    if (cursor.moveToFirst()) {
-                        int nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                        if (nameIndex >= 0) displayName = cursor.getString(nameIndex);
-                        int sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE);
-                        if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) {
-                            knownSize = cursor.getLong(sizeIndex);
-                        }
-                    }
-                } finally {
-                    cursor.close();
-                }
-            }
-            if (knownSize > 0 && knownSize > getCacheDir().getUsableSpace() - 32L * 1024 * 1024) {
-                throw new IOException("Not enough free space to copy " + displayName);
-            }
-            postProgress("Copying local file...", displayName);
-            InputStream in = getContentResolver().openInputStream(uri);
-            if (in == null) throw new IOException("cannot open selected file");
-            FileOutputStream out = new FileOutputStream(archive);
-            long done = 0;
-            long last = 0;
-            try {
-                byte[] buffer = new byte[65536];
-                int n;
-                while ((n = in.read(buffer)) > 0) {
-                    out.write(buffer, 0, n);
-                    done += n;
-                    long now = System.currentTimeMillis();
-                    if (now - last >= 200) {
-                        last = now;
-                        postProgress("Copying local file...", formatProgress(done, knownSize));
-                    }
-                }
-            } finally {
-                try {
-                    out.close();
-                } catch (IOException ignored) {
-                }
-                try {
-                    in.close();
-                } catch (IOException ignored) {
-                }
-            }
-            if (done == 0) throw new IOException("selected file is empty");
-
-            postProgress("Installing...",
-                    "Extracting " + displayName + " and setting it up.");
-            ShellResult result = runRoot(installScript(archive));
-            if (result.code != 0) {
-                throw new IOException("Install failed (exit " + result.code + ")"
-                        + outputDetail(result.output));
-            }
-        } catch (Exception e) {
-            error = describe(e);
-        }
-        archive.delete();
-        StatusResult status = readStatus();
-        finishWork(status, error);
-    }
-
-    private void confirmDelete() {
-        if (busy) return;
-        new AlertDialog.Builder(this)
-                .setTitle("Delete installation?")
-                .setMessage("This removes " + DEST + " and all Debian files in it.")
-                .setPositiveButton("Delete", new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface dialog, int which) {
-                        startDelete();
-                    }
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
-    }
-
-    private void startDelete() {
-        if (busy) return;
-        lastBackupName = null;
-        setWorking(true);
-        statusView.setText("Deleting...");
-        detailView.setText("");
-        new Thread(new Runnable() {
-            public void run() {
-                deleteFlow();
-            }
-        }).start();
-    }
-
-    private void deleteFlow() {
-        String error = null;
-        try {
-            ShellResult result = runRoot(DELETE_SCRIPT);
-            if (result.code != 0) {
-                throw new IOException("Delete failed (exit " + result.code + ")"
-                        + outputDetail(result.output));
-            }
-        } catch (Exception e) {
-            error = describe(e);
-        }
-        new File(getCacheDir(), ARCHIVE_NAME).delete();
-        new File(getCacheDir(), "local-archive.tar.gz").delete();
-        StatusResult status = readStatus();
-        finishWork(status, error);
-    }
-
-    private void startBackup() {
-        if (busy) return;
-        setWorking(true);
-        statusView.setText("Backing up...");
-        detailView.setText("Starting backup to Download...");
-        new Thread(new Runnable() {
-            public void run() {
-                backupFlow();
-            }
-        }).start();
-    }
-
-    private void backupFlow() {
-        String error = null;
-        String savedName = null;
-        Uri outputUri = null;
-        Process process = null;
-        final String fileName = "dcau-backup-"
-                + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date())
-                + ".tar.gz";
-        try {
-            ContentValues values = new ContentValues();
-            values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
-            values.put(MediaStore.MediaColumns.MIME_TYPE, "application/gzip");
-            values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
-            values.put(MediaStore.MediaColumns.IS_PENDING, 1);
-            outputUri = getContentResolver().insert(
-                    MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-            if (outputUri == null) throw new IOException("cannot create file in Download");
-
-            final Process proc = startSu(
-                    "set -e\n" +
-                    "export PATH=/system/bin:/system/xbin:/system_ext/bin:$PATH\n" +
-                    "[ \"$(id -u)\" = 0 ] || { echo 'not root' >&2; exit 1; }\n" +
-                    "cd " + DEST + "\n" +
-                    "exec tar --numeric-owner -czf - .\n");
-            process = proc;
-            final ByteArrayOutputStream errors = new ByteArrayOutputStream();
-            Thread errorReader = new Thread(new Runnable() {
-                public void run() {
-                    try {
-                        InputStream stderr = proc.getErrorStream();
-                        byte[] buffer = new byte[4096];
-                        int n;
-                        while ((n = stderr.read(buffer)) > 0) {
-                            errors.write(buffer, 0, n);
-                        }
-                    } catch (IOException ignored) {
-                    }
-                }
-            });
-            errorReader.start();
-
-            OutputStream out = getContentResolver().openOutputStream(outputUri);
-            if (out == null) throw new IOException("cannot open file in Download");
-            long done = 0;
-            long last = 0;
-            try {
-                InputStream in = proc.getInputStream();
-                byte[] buffer = new byte[65536];
-                int n;
-                while ((n = in.read(buffer)) > 0) {
-                    out.write(buffer, 0, n);
-                    done += n;
-                    long now = System.currentTimeMillis();
-                    if (now - last >= 200) {
-                        last = now;
-                        final long bytes = done;
-                        postProgress("Backing up...", String.format(Locale.US,
-                                "%.1f MB written to Download", bytes / (1024.0 * 1024.0)));
-                    }
-                }
-            } finally {
-                try {
-                    out.close();
-                } catch (IOException ignored) {
-                }
-            }
-            int code = process.waitFor();
-            errorReader.join(1000);
-            String errText = new String(errors.toByteArray(), StandardCharsets.UTF_8).trim();
-            if (code != 0) {
-                throw new IOException("Backup failed (exit " + code + ")" + outputDetail(errText));
-            }
-            ContentValues doneValues = new ContentValues();
-            doneValues.put(MediaStore.MediaColumns.IS_PENDING, 0);
-            getContentResolver().update(outputUri, doneValues, null, null);
-            savedName = fileName;
-            outputUri = null;
-        } catch (Exception e) {
-            error = describe(e);
-            if (process != null) process.destroy();
-            if (outputUri != null) {
-                try {
-                    getContentResolver().delete(outputUri, null, null);
-                } catch (Exception ignored) {
-                }
-            }
-        }
-        if (savedName != null) lastBackupName = savedName;
-        StatusResult status = readStatus();
-        finishWork(status, error);
-        if (savedName != null) {
-            final String name = savedName;
-            runOnUiThread(new Runnable() {
-                public void run() {
-                    Toast.makeText(MainActivity.this,
-                            "Backup saved to Download/" + name, Toast.LENGTH_LONG).show();
-                }
-            });
-        }
-    }
-
-    private void finishWork(final StatusResult status, final String error) {
-        runOnUiThread(new Runnable() {
-            public void run() {
-                setWorking(false);
-                applyStatus(status, error);
-            }
-        });
-    }
-
-    private void showErrorToast(final String message) {
-        runOnUiThread(new Runnable() {
-            public void run() {
-                Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
-            }
-        });
-    }
-
-    private static String installScript(File archive) {
-        return "set -e\n" +
-                "export PATH=/system/bin:/system/xbin:/system_ext/bin:$PATH\n" +
-                "[ \"$(id -u)\" = 0 ] || { echo 'not root' >&2; exit 1; }\n" +
-                "D=" + DEST + "\n" +
-                "P=" + PARENT + "\n" +
-                "[ ! -e \"$D\" ] || { echo \"$D already exists\" >&2; exit 1; }\n" +
-                "mkdir -p -m 0700 \"$P\"\n" +
-                "[ \"$(stat -c %u:%a \"$P\")\" = \"0:700\" ] || { echo \"$P must be owned by root with mode 0700\" >&2; exit 1; }\n" +
-                "mkdir \"$D\"\n" +
-                "cp " + shellQuote(archive.getAbsolutePath()) + " \"$D/payload.tar.gz\"\n" +
-                "cd \"$D\"\n" +
-                "tar --numeric-owner -xpzf payload.tar.gz\n" +
-                "rm -f payload.tar.gz\n" +
-                "./launch true\n" +
-                "./launch true\n" +
-                "echo DCAU_INSTALL_OK\n";
-    }
-
-    private static String shellQuote(String value) {
-        return "'" + value.replace("'", "'\\''") + "'";
-    }
-
-    private Process startSu(String script) throws IOException {
-        String[] candidates = {
-                "su", "/system_ext/bin/su", "/system/bin/su",
-                "/system/xbin/su", "/debug_ramdisk/su"
-        };
-        IOException last = null;
-        for (String su : candidates) {
-            try {
-                ProcessBuilder builder = new ProcessBuilder(su, "-c", script);
-                Process process = builder.start();
-                try {
-                    process.getOutputStream().close();
-                } catch (IOException ignored) {
-                }
-                return process;
-            } catch (IOException e) {
-                last = e;
-            }
-        }
-        throw new IOException("cannot run su: " + (last != null ? last.getMessage() : "not found"));
-    }
-
-    private ShellResult runRoot(String script) {
-        String[] candidates = {
-                "su", "/system_ext/bin/su", "/system/bin/su",
-                "/system/xbin/su", "/debug_ramdisk/su"
-        };
-        IOException last = null;
-        for (String su : candidates) {
-            Process process;
-            try {
-                ProcessBuilder builder = new ProcessBuilder(su, "-c", script);
-                builder.redirectErrorStream(true);
-                process = builder.start();
-            } catch (IOException e) {
-                last = e;
-                continue;
-            }
-            try {
-                process.getOutputStream().close();
-            } catch (IOException ignored) {
-            }
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            try {
-                InputStream in = process.getInputStream();
-                byte[] buffer = new byte[4096];
-                int n;
-                while ((n = in.read(buffer)) > 0) {
-                    out.write(buffer, 0, n);
-                }
-                int code = process.waitFor();
-                return new ShellResult(code,
-                        new String(out.toByteArray(), StandardCharsets.UTF_8).trim());
-            } catch (IOException e) {
-                return new ShellResult(-1, "read failed: " + e.getMessage());
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return new ShellResult(-1, "interrupted");
-            }
-        }
-        return new ShellResult(-1,
-                "cannot run su: " + (last != null ? last.getMessage() : "not found"));
-    }
-
-    private static String downloadText(String url) throws IOException {
-        HttpURLConnection connection = open(url);
-        try {
-            int code = connection.getResponseCode();
-            if (code != HttpURLConnection.HTTP_OK) {
-                throw new IOException("HTTP " + code + " for " + url);
-            }
-            InputStream in = connection.getInputStream();
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buffer = new byte[4096];
-            int n;
-            int total = 0;
-            while ((n = in.read(buffer)) > 0) {
-                total += n;
-                if (total > 1024 * 1024) throw new IOException("response too large");
-                out.write(buffer, 0, n);
-            }
-            return new String(out.toByteArray(), StandardCharsets.UTF_8);
-        } finally {
-            connection.disconnect();
-        }
-    }
-
-    private static void downloadFile(String url, File dest, Progress progress) throws IOException {
-        HttpURLConnection connection = open(url);
-        InputStream in = null;
-        FileOutputStream out = null;
-        try {
-            int code = connection.getResponseCode();
-            if (code != HttpURLConnection.HTTP_OK) {
-                throw new IOException("HTTP " + code + " for " + url);
-            }
-            long total = connection.getContentLengthLong();
-            in = connection.getInputStream();
-            out = new FileOutputStream(dest);
-            byte[] buffer = new byte[65536];
-            long done = 0;
-            long last = 0;
-            int n;
-            while ((n = in.read(buffer)) > 0) {
-                out.write(buffer, 0, n);
-                done += n;
-                long now = System.currentTimeMillis();
-                if (now - last >= 200) {
-                    last = now;
-                    progress.update(done, total);
-                }
-            }
-            progress.update(done, total);
-        } finally {
-            if (out != null) {
-                try {
-                    out.close();
-                } catch (IOException ignored) {
-                }
-            }
-            if (in != null) {
-                try {
-                    in.close();
-                } catch (IOException ignored) {
-                }
-            }
-            connection.disconnect();
-        }
-    }
-
-    private static HttpURLConnection open(String url) throws IOException {
-        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
-        connection.setConnectTimeout(20000);
-        connection.setReadTimeout(60000);
-        connection.setInstanceFollowRedirects(true);
-        connection.setRequestProperty("User-Agent", "DCAU-Installer");
-        return connection;
-    }
-
-    private static String formatProgress(long done, long total) {
-        double mb = done / (1024.0 * 1024.0);
-        if (total > 0) {
-            int percent = (int) (done * 100 / total);
-            return String.format(Locale.US, "%.1f / %.1f MB (%d%%)",
-                    mb, total / (1024.0 * 1024.0), percent);
-        }
-        return String.format(Locale.US, "%.1f MB", mb);
-    }
-
-    private static String parseSha256(String text) throws IOException {
-        String trimmed = text.trim();
-        int space = trimmed.indexOf(' ');
-        String token = space > 0 ? trimmed.substring(0, space) : trimmed;
-        if (!token.matches("[0-9a-fA-F]{64}")) {
-            throw new IOException("invalid checksum file");
-        }
-        return token.toLowerCase(Locale.US);
-    }
-
-    private static String sha256(File file) throws IOException {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            FileInputStream in = new FileInputStream(file);
-            try {
-                byte[] buffer = new byte[65536];
-                int n;
-                while ((n = in.read(buffer)) > 0) digest.update(buffer, 0, n);
-            } finally {
-                in.close();
-            }
-            byte[] hash = digest.digest();
-            StringBuilder hex = new StringBuilder(hash.length * 2);
-            for (byte b : hash) {
-                hex.append(String.format(Locale.US, "%02x", b & 0xff));
-            }
-            return hex.toString();
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IOException("SHA-256 unavailable");
-        }
-    }
-
-    private static String describe(Exception e) {
-        String message = e.getMessage();
-        if (message == null || message.length() == 0) message = e.toString();
-        return "Error: " + message;
-    }
-
-    private static String outputDetail(String output) {
-        if (output == null || output.length() == 0) return "";
-        if (output.length() > 800) output = output.substring(output.length() - 800);
-        return ": " + output;
+    private Button button(String text, Runnable click) {
+        Button view = new Button(this);
+        view.setText(text);
+        view.setAllCaps(false);
+        view.setOnClickListener(v -> click.run());
+        return view;
     }
 }

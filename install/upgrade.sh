@@ -32,35 +32,9 @@ case "$tmp" in
 esac
 device push "$launch" "$tmp"
 
-{ echo "dest=$dest tmp=$tmp hash=$hash"; cat <<'EOF'; } | device shell -T "su -c sh"
-set -eu
-die() { rm -f "$tmp" launch.new; echo "upgrade: $*" >&2; exit 1; }
-[ "$(id -u)" = 0 ] || die "root access denied"
-cd "$dest" 2>/dev/null || die "no installation in $dest"
-[ -d rootfs/usr ] && { [ -x launch ] || [ -x dcau ]; } || die "no installation in $dest"
-if [ -n "$(ls -A rootfs/provision 2>/dev/null)" ] && [ ! -f rootfs/provision/complete ]; then
-    die "finish the installation first"
-fi
-echo "$hash  $tmp" | sha256sum -c - >/dev/null || die "damaged transfer"
-cp "$tmp" launch.new && rm "$tmp"
-chmod 0755 launch.new
-version=$(./launch.new --version 2>/dev/null) || die "the new launcher does not run"
-
-# Running sessions keep their mounts. Only new ones use the new launcher.
-# DCAU 0.1 named its launcher dcau. It stays beside launch for going back.
-if [ -e launch ]; then cp -p launch launch.old; fi
-if [ -e dcau.fstab ] && [ ! -e mount.fstab ]; then cp -p dcau.fstab mount.fstab; fi
-mv launch.new launch
-if ! ./launch --configure </dev/null; then
-    if [ -e launch.old ]; then mv launch.old launch; else rm launch; fi
-    die "configuration failed; the previous launcher is back"
-fi
-
-# The Debian fields keep describing the tree as it was installed.
-{ [ ! -f payload.info ] || grep -vE '^(DCAU_VERSION|REVISION)=' payload.info || :
-  echo "$version"; } >payload.info.new
-chmod 0644 payload.info.new
-mv payload.info.new payload.info
-echo "Upgraded $dest"
-echo "$version"
-EOF
+here=$(dirname "$0")
+status=0
+{ echo "set -- upgrade $dest $tmp $hash"; cat "$here/device.sh"; } |
+    device shell -T "su -c sh" || status=$?
+device shell -T "rm -f $tmp" </dev/null
+exit "$status"

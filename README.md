@@ -44,24 +44,33 @@ The phone needs root access through `su`. Choose one of the methods below.
 
 Download `dcau-installer.apk` from the
 [latest release](https://github.com/jronminh/DCAU/releases/latest)
-and install it on the phone. The app requires Android 10 or newer.
+and install it on the phone. The app requires Android 10 or newer. It
+contains the payload and does not use the network.
 
 Grant the app root access in Magisk. Magisk 31.1 and newer do not show a
 root prompt: open **Superuser > Grant Superuser** and enable DCAU. Older
 versions ask when the app first runs `su`.
 
-- **Install** downloads the latest `dcau.tar.gz` from GitHub, checks its
-  SHA-256 and installs it into `/data/local/chroot/debian`.
-- **Local file** installs a `.tar.gz` payload or backup stored on the
-  phone.
-- **Backup** writes a compressed copy of an installed tree to
-  `Download/dcau-backup-YYYYMMDD-HHMMSS.tar.gz`.
-- **Delete** removes `/data/local/chroot/debian`.
+The app lists every tree in `/data/local/chroot` and whether it is on.
+**Install a new tree** asks for a name and installs the payload or a backup
+stored on the phone. Tap a tree to manage it:
 
-Installation starts in an empty destination; delete an existing tree
-first to replace it. On failure the app reports the error and an
-incomplete installation can be deleted and retried. The app source and
-build script are in [android](android/).
+- **Sessions** shows what runs in the tree. Stop one session, or turn the
+  whole tree off.
+- **Run in the background** starts a command as root, such as
+  `service ssh start` once `openssh-server` is installed. It keeps running
+  when the app closes. The app remembers the command for each tree.
+- **Access** has the commands that open a shell in the tree, and its SSH
+  address while `sshd` runs. Tap one to copy it.
+- **Install launcher** upgrades a tree made by another version of DCAU.
+- **Back up** writes `Download/NAME-YYYYMMDD-HHMMSS.tar.gz`. The tree must
+  be off, and the app offers to turn it off.
+- **Configure again** runs `launch --configure`.
+- **Delete** erases the tree with all its files.
+
+A tree started by DCAU 0.1 cannot be turned off from the app. Upgrade its
+launcher, then restart the phone. The app source and build script are in
+[android](android/). It runs [install/device.sh](install/device.sh) as root.
 
 ### ADB
 

@@ -130,6 +130,7 @@ jobs:
           ANDROID_TOOLS=/tmp/dcau-android-tools \
             BUILD_TOOLS_ZIP=/tmp/build-tools.zip \
             KEYSTORE="$PWD/keystore/dcau.keystore" \
+            PAYLOAD="$PWD/dist/dcau.tar.gz" \
             OUT="$PWD/dist/dcau-installer.apk" \
             sh android/build.sh
           rm -f dist/dcau-installer.apk.idsig
