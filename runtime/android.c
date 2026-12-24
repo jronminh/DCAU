@@ -9,7 +9,6 @@
 #include <string.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
-#include <sys/system_properties.h>
 #include <unistd.h>
 
 static FILE *open_file(const char *path, const char *mode)
@@ -24,39 +23,6 @@ static void finish_file(FILE *fp, const char *path)
 {
     if (ferror(fp) || fclose(fp))
         err(1, "%s", path);
-}
-
-static void read_zone(void *cookie, const char *name, const char *zone, uint32_t serial)
-{
-    (void)name;
-    (void)serial;
-    const char *rootfs = cookie;
-    if (!*zone || *zone == '/' || strstr(zone, ".."))
-        return;
-
-    char target[PATH_MAX], path[PATH_MAX];
-    struct stat st;
-    path_join(target, "/usr/share/zoneinfo", zone);
-    path_join(path, rootfs, target + 1);
-    if (stat(path, &st) || !S_ISREG(st.st_mode))
-        return;
-
-    path_join(path, rootfs, "etc/localtime");
-    if (unlink(path) && errno != ENOENT)
-        err(1, "%s", path);
-    if (symlink(target, path))
-        err(1, "%s", path);
-    path_join(path, rootfs, "etc/timezone");
-    FILE *fp = open_file(path, "w");
-    fprintf(fp, "%s\n", zone);
-    finish_file(fp, path);
-}
-
-void sync_timezone(const char *rootfs)
-{
-    const prop_info *pi = __system_property_find("persist.sys.timezone");
-    if (pi)
-        __system_property_read_callback(pi, read_zone, (void *)rootfs);
 }
 
 // This script runs in Debian. Android services need pipes for regular files.
