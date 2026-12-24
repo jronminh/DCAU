@@ -8,10 +8,6 @@ case $#:${1-} in
     1:--first-install) first=yes ;;
     *) die "usage: dcau-configure [--first-install]" ;;
 esac
-for command in visudo runsvdir sshd; do
-    command -v "$command" >/dev/null || die "install sudo, runit and openssh-server first"
-done
-
 # Check both directions before making changes to an existing installation.
 account=$(getent passwd user || :)
 if [ -n "$account" ]; then
@@ -57,6 +53,7 @@ setting() {
 for kind in UID GID; do
     setting /etc/login.defs "${kind}_MIN" "${kind}_MIN 8000"
     setting /etc/login.defs "${kind}_MAX" "${kind}_MAX 8999"
+    [ -f /etc/adduser.conf ] || continue # Creating it would conflict with the package.
     setting /etc/adduser.conf "FIRST_$kind" "FIRST_$kind=8000"
     setting /etc/adduser.conf "LAST_$kind" "LAST_$kind=8999"
 done
@@ -78,13 +75,15 @@ case $shadow in
     *) passwd -l root ;;
 esac
 
+# sudo is optional. The rule is ready for when it is installed.
+[ -d /etc/sudoers.d ] || mkdir -m 0750 /etc/sudoers.d
 rule='user ALL=(ALL:ALL) ALL'
 sudoers=/etc/sudoers.d/dcau-user
 if ! echo "$rule" | cmp -s "$sudoers" -; then
     # sudo ignores dotted names until the checked rule is ready.
     echo "$rule" > "$sudoers.new"
     chmod 0440 "$sudoers.new"
-    visudo -cf "$sudoers.new"
+    if command -v visudo >/dev/null; then visudo -cf "$sudoers.new"; fi
     mv "$sudoers.new" "$sudoers"
 fi
 [ "$(stat -c %a "$sudoers")" = 440 ] || chmod 0440 "$sudoers"
@@ -126,11 +125,12 @@ if [ -L /etc/service/ssh ]; then unlink /etc/service/ssh; fi
 echo 'user:debian' | chpasswd
 write /etc/resolv.conf 'nameserver 1.1.1.1
 nameserver 8.8.8.8'
+# These settings wait for openssh-server, which is optional too.
+mkdir -p /etc/ssh/sshd_config.d
 write /etc/ssh/sshd_config.d/dcau.conf 'Port 2222
 AllowUsers user
 PermitRootLogin no
 PasswordAuthentication yes
 PubkeyAuthentication yes
 KbdInteractiveAuthentication no'
-mkdir -p /run/sshd
-sshd -t
+if command -v sshd >/dev/null; then mkdir -p /run/sshd; sshd -t; fi

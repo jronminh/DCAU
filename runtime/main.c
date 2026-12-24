@@ -2,11 +2,8 @@
 
 #include <err.h>
 #include <errno.h>
-#include <fcntl.h>
-#include <ftw.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/mount.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -25,46 +22,6 @@ static int has_type(const char *path, mode_t type)
     if (errno != ENOENT)
         err(1, "stat %s", path);
     return 0;
-}
-
-static int cleanup(const char *path, const struct stat *st, int type, struct FTW *ftw)
-{
-    (void)st;
-    (void)type;
-    (void)ftw;
-    if (remove(path) < 0)
-        err(1, "remove %s", path);
-    return 0;
-}
-
-static _Noreturn void provision(const char *rootfs, const char *root)
-{
-    if (access("rootfs/provision/install", X_OK))
-        err(1, "rootfs/provision/install");
-    if (mkdir("rootfs/provision/started", 0755))
-        err(1, "cannot start installation; inspect rootfs/provision/install.log and extract a fresh payload");
-
-    dprintf(STDOUT_FILENO, "Installing; see %s/provision/install.log\n", rootfs);
-    int log = open("rootfs/provision/install.log", O_CREAT | O_TRUNC | O_WRONLY, 0666);
-    if (log < 0 || dup2(log, STDOUT_FILENO) < 0 || dup2(log, STDERR_FILENO) < 0)
-        err(1, "installation log");
-    if (log > STDERR_FILENO)
-        close(log);
-
-    FILE *in = fopen("/proc/sys/kernel/random/uuid", "r");
-    char uuid[40];
-    if (!in || !fgets(uuid, sizeof uuid, in))
-        err(1, "read installation UUID");
-    fclose(in);
-    FILE *out = fopen("rootfs/provision/uuid", "w");
-    if (!out || fputs(uuid, out) == EOF || fclose(out))
-        err(1, "write installation UUID");
-
-    bind_path(rootfs, root, 0);
-    rebind(root, 0); // Enable dev and suid for debootstrap.
-    if (mount("install-dev", "mnt/dev", "tmpfs", 0, "mode=0755"))
-        err(1, "mount installation /dev");
-    enter(root, (char *[]) {"/provision/install", NULL});
 }
 
 int main(int argc, char **argv)
@@ -104,16 +61,11 @@ int main(int argc, char **argv)
     if (!has_type(rootfs, S_IFDIR))
         errx(1, "missing directory %s", rootfs);
 
-    if (has_type("rootfs/provision/complete", S_IFREG) &&
-        nftw("rootfs/provision", cleanup, 8, FTW_DEPTH | FTW_PHYS))
-        err(1, "clean up provisioning");
-
     session_join();
     isolate();
     if (mkdir(root, 0755) && errno != EEXIST)
         err(1, "mkdir %s", root);
-    if (has_type("rootfs/provision", S_IFDIR))
-        provision(rootfs, root);
+    provision(rootfs, root);
 
     assemble(base, rootfs, root);
     char *shell[] = {"/bin/sh", NULL};
