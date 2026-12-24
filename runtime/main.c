@@ -27,11 +27,11 @@ static int has_type(const char *path, mode_t type)
 int main(int argc, char **argv)
 {
     if (argc > 1 && !strcmp(argv[1], "--help")) {
-        puts("Usage: dcau [--no-android] [COMMAND [ARG...]] (default: /bin/sh as root)\n"
+        puts("Usage: launch [--no-android] [COMMAND [ARG...]] (default: /bin/sh as root)\n"
              "       --no-android      Leave out Android's partitions, commands and storage.\n"
-             "       dcau --list       List running sessions.\n"
-             "       dcau --stop ID    Stop one session.\n"
-             "       dcau --configure  Check and repair DCAU's settings in Debian.\n"
+             "       launch --list       List running sessions.\n"
+             "       launch --stop ID    Stop one session.\n"
+             "       launch --configure  Check and repair DCAU's settings in Debian.\n"
              "First use installs the payload and exits without running COMMAND.");
         return 0;
     }
@@ -41,13 +41,13 @@ int main(int argc, char **argv)
     }
     if (argc > 1 && !strcmp(argv[1], "--stop")) {
         if (argc != 3)
-            errx(2, "usage: dcau --stop ID (see dcau --list)");
+            errx(2, "usage: launch --stop ID (see launch --list)");
         return session_stop(argv[2]);
     }
 
     int maintain = argc > 1 && !strcmp(argv[1], "--configure");
     if (maintain && argc != 2)
-        errx(2, "usage: dcau --configure");
+        errx(2, "usage: launch --configure");
     int android = !maintain;
     if (argc > 1 && !strcmp(argv[1], "--no-android")) {
         android = 0;

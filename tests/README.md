@@ -13,7 +13,7 @@ shared storage must be ready and the phone must have a valid time zone.
 
 ```sh
 tree=/data/local/chroot/debian
-adb shell -T "su -c 'cd $tree && exec ./dcau /bin/sh -es'" < tests/fresh.sh
+adb shell -T "su -c 'cd $tree && exec ./launch /bin/sh -es'" < tests/fresh.sh
 ```
 
 Expect exit 0 and `verify-done`. [fresh.sh](fresh.sh) runs inside Debian.
@@ -25,7 +25,7 @@ passwordless sudo attempt are expected.
 
 Run [fstab.sh](fstab.sh) from the same installation after the fresh check.
 This script runs in the Android root shell. It creates temporary fixtures
-and refuses to replace an existing [dcau.fstab](../spec/tree-layout.md#optional-mounts-in-dcaufstab).
+and refuses to replace an existing [mount.fstab](../spec/tree-layout.md#optional-mounts-in-mountfstab).
 
 ```sh
 adb shell -T "su -c 'cd $tree && exec /system/bin/sh -s'" < tests/fstab.sh
@@ -49,7 +49,7 @@ Use two compatible launchers with the same already provisioned `rootfs`
 and mount settings. Run as Android root, adjusting both paths.
 
 ```sh
-./startup /data/local/chroot/base/dcau /data/local/chroot/candidate/dcau
+./startup /data/local/chroot/base/launch /data/local/chroot/candidate/launch
 ```
 
 The program alternates launch order, discards two warm-up pairs and prints

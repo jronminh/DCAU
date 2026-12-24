@@ -63,7 +63,8 @@ public class MainActivity extends Activity {
             "if [ ! -e \"$D\" ]; then echo STATE=absent; exit 0; fi\n" +
             "if [ -f \"$D/rootfs/provision/started\" ] && [ ! -f \"$D/rootfs/provision/complete\" ]; then\n" +
             "  echo STATE=incomplete\n" +
-            "elif [ -x \"$D/dcau\" ] && [ -d \"$D/rootfs\" ]; then\n" +
+            // DCAU 0.1 named the launcher dcau.
+            "elif { [ -x \"$D/launch\" ] || [ -x \"$D/dcau\" ]; } && [ -d \"$D/rootfs\" ]; then\n" +
             "  echo STATE=installed\n" +
             "else\n" +
             "  echo STATE=incomplete\n" +
@@ -733,8 +734,8 @@ public class MainActivity extends Activity {
                 "cd \"$D\"\n" +
                 "tar --numeric-owner -xpzf payload.tar.gz\n" +
                 "rm -f payload.tar.gz\n" +
-                "./dcau true\n" +
-                "./dcau true\n" +
+                "./launch true\n" +
+                "./launch true\n" +
                 "echo DCAU_INSTALL_OK\n";
     }
 

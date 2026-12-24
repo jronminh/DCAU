@@ -87,7 +87,7 @@ static void attach_entry(const char *root, char *source, char *dest, char *type,
 void additional_mounts(const char *base, const char *root)
 {
     char file[PATH_MAX];
-    path_join(file, base, "dcau.fstab");
+    path_join(file, base, "mount.fstab");
     FILE *fp = fopen(file, "re");
     if (!fp && errno == ENOENT) return;
     if (!fp) err(1, "open %s", file);
@@ -98,7 +98,7 @@ void additional_mounts(const char *base, const char *root)
     size_t capacity = 0, number = 0;
     ssize_t n;
     while ((n = getline(&line, &capacity, fp)) >= 0) {
-        snprintf(context, sizeof context, "dcau.fstab:%zu", ++number);
+        snprintf(context, sizeof context, "mount.fstab:%zu", ++number);
         setprogname(context);
         if (memchr(line, '\0', n)) errx(1, "embedded NUL");
         line[strcspn(line, "#")] = '\0';
@@ -111,7 +111,7 @@ void additional_mounts(const char *base, const char *root)
         if (strtok_r(NULL, space, &rest)) errx(1, "too many fields");
         attach_entry(root, source, target, type, opts);
     }
-    setprogname(program ? program : "dcau");
+    setprogname(program ? program : "launch");
     if (!feof(fp)) err(1, "read %s", file);
     free(line);
     fclose(fp);

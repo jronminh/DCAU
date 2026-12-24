@@ -9,13 +9,13 @@ Debian. The archive has three top-level entries.
 
 | Entry | Purpose |
 | --- | --- |
-| `dcau` | Native launcher, mode 0755 |
+| `launch` | Native launcher, mode 0755 |
 | `payload.info` | Build metadata, mode 0644 |
 | `rootfs/` | Debian stage 1, cached packages and installer |
 
 The [ADB installer](../install/adb.sh) checks the transferred archive
 against the host SHA-256, extracts it with numeric ownership and permissions
-preserved, then runs `./dcau true`. For manual deployment, extract into a
+preserved, then runs `./launch true`. For manual deployment, extract into a
 fresh [installation directory](location.md) as root and run the same command.
 
 [main.c](../runtime/main.c) selects the startup path using files under

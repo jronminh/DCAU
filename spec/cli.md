@@ -1,23 +1,23 @@
 # Command line
 
-Run `dcau` as root on Android. The launcher finds the
+Run `launch` as root on Android. The launcher finds the
 [installation directory](location.md) through `/proc/self/exe`. The
 calling directory and the name of a symlink used to start it do not
 select the Debian tree.
 
 | Invocation | Behavior |
 | --- | --- |
-| `./dcau --help` | Print usage and exit before inspecting the payload or creating mounts. |
-| `./dcau` | Run Debian's `/bin/sh` as root. |
-| `./dcau COMMAND [ARG...]` | Execute a program directly, preserving empty arguments and argument boundaries. |
-| `./dcau runuser -l user` | Ask Debian to start a login shell for [user](users.md#accounts). |
+| `./launch --help` | Print usage and exit before inspecting the payload or creating mounts. |
+| `./launch` | Run Debian's `/bin/sh` as root. |
+| `./launch COMMAND [ARG...]` | Execute a program directly, preserving empty arguments and argument boundaries. |
+| `./launch runuser -l user` | Ask Debian to start a login shell for [user](users.md#accounts). |
 
 For every invocation except help, [first-use provisioning](image.md#payload-and-first-use)
 takes precedence over the requested program. The installer exits after
 setup. The next invocation removes the completed provisioning area and
 executes its own command.
 
-Use `./dcau sh -c '...'` when the command needs shell syntax inside Debian.
+Use `./launch sh -c '...'` when the command needs shell syntax inside Debian.
 The launcher itself does not interpret pipes, redirects or variables.
 
 ## Execution handoff

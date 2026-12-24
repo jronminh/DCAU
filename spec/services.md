@@ -2,7 +2,7 @@
 
 DCAU runs the requested program in a fresh mount namespace. It starts no
 supervisor automatically. A service or supervisor can keep that namespace
-alive after the launching shell exits. Each new invocation of `dcau` gets
+alive after the launching shell exits. Each new invocation of `launch` gets
 its own `/run` and `/tmp`.
 
 The image includes runit. To supervise services, explicitly run

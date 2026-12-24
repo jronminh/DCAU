@@ -51,6 +51,6 @@ remote "
     echo \"$hash  payload.tar.gz\" | sha256sum -c -
     tar --numeric-owner -xpzf payload.tar.gz
     rm payload.tar.gz
-    exec ./dcau true
+    exec ./launch true
 "
 echo "Installed in $dest"

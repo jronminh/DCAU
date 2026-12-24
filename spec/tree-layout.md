@@ -86,9 +86,9 @@ A plain bind of `/dev` omits separate binderfs mounts. DCAU binds
 `/dev/binderfs` separately when `/dev/binderfs/binder` exists so that
 [Android services](hardware.md) remain reachable.
 
-## Optional mounts in dcau.fstab
+## Optional mounts in mount.fstab
 
-The native launcher reads a trusted, user-written `dcau.fstab` beside
+The native launcher reads a trusted, user-written `mount.fstab` beside
 the executable on each normal start, after shared storage and before
 sealing the root. First-use provisioning skips it. Omit the file to use
 the base layout alone.

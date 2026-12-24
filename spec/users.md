@@ -25,7 +25,7 @@ writes allowed there affect real files on the phone.
 
 ## Accounts
 
-`./dcau` starts a root shell. Use `./dcau runuser -l user` for a Debian
+`./launch` starts a root shell. Use `./launch runuser -l user` for a Debian
 login. The root password is locked and SSH refuses root login. The
 `user` account can run any command with sudo using its own password.
 

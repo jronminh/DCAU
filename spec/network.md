@@ -19,7 +19,7 @@ services may overwrite them.
 uses TCP port 2222 and accepts only `user` with a password or public key.
 Root login and keyboard-interactive authentication are disabled.
 
-To add a public key, run `./dcau runuser -l user` and append the key to
+To add a public key, run `./launch runuser -l user` and append the key to
 `~/.ssh/authorized_keys`. Keep that file private to the account. Other
 apps may be able to write files in shared storage.
 

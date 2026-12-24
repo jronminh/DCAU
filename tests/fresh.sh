@@ -1,5 +1,5 @@
 #!/bin/sh
-# Inside a fresh, disposable tree only. Run with dcau /bin/sh -es < tests/fresh.sh.
+# Inside a fresh, disposable tree only. Run with launch /bin/sh -es < tests/fresh.sh.
 set -eu
 id
 test "$(id -u)" = 0

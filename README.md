@@ -1,6 +1,6 @@
 # Debian Chroot-Android Unified Userspace (DCAU)
 
-DCAU runs Debian 13 arm64 on a rooted Android phone. The native `dcau`
+DCAU runs Debian 13 arm64 on a rooted Android phone. The native `launch`
 launcher combines a persistent Debian filesystem with Android partitions,
 devices and services. From Debian you can run `apt`, call `getprop` and
 use Android commands such as `am`, `pm` and `dumpsys`.
@@ -75,9 +75,9 @@ a shell. The first workload cleans up the installer automatically.
 
 ```sh
 cd /data/local/chroot/debian
-./dcau getprop ro.product.model
-./dcau runuser -l user           # Debian login
-./dcau                           # Debian root shell
+./launch getprop ro.product.model
+./launch runuser -l user           # Debian login
+./launch                           # Debian root shell
 ```
 
 Files in Debian persist between commands. Each invocation gets a separate
@@ -89,8 +89,8 @@ FUSE mount is ready at launch.
 - **SSH** is disabled by default. The account `user` starts with password
   `debian` and has sudo access. **Change it with `passwd` before enabling
   [SSH](spec/services.md#ssh).** Root login over SSH is disabled.
-- For extra mounts, place [dcau.fstab](spec/tree-layout.md#optional-mounts-in-dcaufstab)
-  beside `dcau`. The default layout needs no configuration file.
+- For extra mounts, place [mount.fstab](spec/tree-layout.md#optional-mounts-in-mountfstab)
+  beside `launch`. The default layout needs no configuration file.
 - Use `apt` for Debian updates. Run `sudo dcau-configure` after installing
   packages that add PAM configuration files.
 

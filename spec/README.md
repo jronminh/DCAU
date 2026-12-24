@@ -11,7 +11,7 @@ current release, start with the [README](../README.md#install).
 | [Image](image.md) | Package contents, metadata, offline provisioning and cleanup |
 | [Installation directory](location.md) | File placement and executable-relative paths |
 | [Command line](cli.md) | Arguments, credentials, terminal and exec |
-| [Tree layout](tree-layout.md) | Mount sources, permissions, shared storage and optional `dcau.fstab` |
+| [Tree layout](tree-layout.md) | Mount sources, permissions, shared storage and optional `mount.fstab` |
 | [Lifecycle](lifecycle.md) | What survives between invocations and when Android state is read |
 
 ## Inside Debian

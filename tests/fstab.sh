@@ -1,29 +1,29 @@
 #!/system/bin/sh
-# Run as root from a disposable directory with dcau and a provisioned rootfs.
+# Run as root from a disposable directory with launch and a provisioned rootfs.
 set -eu
-test -x ./dcau
+test -x ./launch
 test -d rootfs/usr
 test ! -e rootfs/provision
-if [ -e dcau.fstab ] || [ -L dcau.fstab ]; then
-    echo "Refusing to replace dcau.fstab" >&2
+if [ -e mount.fstab ] || [ -L mount.fstab ]; then
+    echo "Refusing to replace mount.fstab" >&2
     exit 1
 fi
 
-./dcau /bin/sh -ec 'test ! -e /extra; test ! -e /apex-copy' </dev/null
+./launch /bin/sh -ec 'test ! -e /extra; test ! -e /apex-copy' </dev/null
 
 src=$(pwd -P)/fstab-source
 mkdir "$src"
-(set -C; : >dcau.fstab)
-trap 'rm -f dcau.fstab "$src/value"; rmdir "$src"' EXIT
+(set -C; : >mount.fstab)
+trap 'rm -f mount.fstab "$src/value"; rmdir "$src"' EXIT
 echo initial >"$src/value"
-cat >dcau.fstab <<EOF
+cat >mount.fstab <<EOF
 # Android source, guest destination, type, options
 $src /extra/read none bind,ro
 $src /extra/write none bind,rw
 $src/value /extra/file none bind,ro
 /apex /apex-copy none rbind,ro
 EOF
-./dcau /bin/sh -es <<'GUEST'
+./launch /bin/sh -es <<'GUEST'
 test "$(cat /extra/read/value)" = initial
 if (echo unexpected >/extra/read/value) 2>/dev/null; then exit 1; fi
 echo changed >/extra/write/value
@@ -42,14 +42,14 @@ test "$(cat "$src/value")" = changed
 echo writable >"$src/value"
 
 reject() {
-    printf '%s\n%s\n' "${2:-$src /extra none bind,rw}" "$1" >dcau.fstab
-    if result=$(./dcau /bin/echo workload-ran </dev/null 2>&1); then
+    printf '%s\n%s\n' "${2:-$src /extra none bind,rw}" "$1" >mount.fstab
+    if result=$(./launch /bin/echo workload-ran </dev/null 2>&1); then
         echo "Unexpected success for $1" >&2
         exit 1
     fi
     echo "$result"
     case "$result" in *workload-ran*) exit 1 ;; esac
-    echo "$result" | grep -Fq 'dcau.fstab:2'
+    echo "$result" | grep -Fq 'mount.fstab:2'
 }
 reject "$src /system none bind,ro"
 reject "$src /extra none bind,ro"

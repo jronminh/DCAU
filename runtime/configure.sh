@@ -1,4 +1,4 @@
-# Built into dcau: "dcau --configure" and the first run execute it in Debian.
+# Built into the launcher: "launch --configure" and the first run execute it in Debian.
 # Every step can run again. Only --first-install sets the password, DNS and SSH.
 set -eu
 export HOME=/root LANG=C.UTF-8 DEBIAN_FRONTEND=noninteractive
@@ -111,7 +111,7 @@ exit 101'
 [ "$(stat -c %a /usr/sbin/policy-rc.d)" = 755 ] || chmod 0755 /usr/sbin/policy-rc.d
 mkdir -p /mnt/shared
 
-# Android commands by name. dcau writes the script at each start.
+# Android commands by name. The launcher writes the script at each start.
 for name in am pm cmd svc getprop dumpsys logcat settings content screencap input wm; do
     link=/usr/local/bin/$name
     [ "$(readlink "$link" || :)" = /.dcau/android ] || ln -s /.dcau/android "$link"

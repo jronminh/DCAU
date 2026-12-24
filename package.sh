@@ -10,8 +10,8 @@ root=$work/rootfs
 
 # Build the Android launcher independently of Debian.
 cc=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang
-"$cc" -Os -Wall -Wextra -Werror -Wa,-I"$here" "$here"/runtime/*.c -o "$work/dcau"
-chmod 0755 "$work/dcau"
+"$cc" -Os -Wall -Wextra -Werror -Wa,-I"$here" "$here"/runtime/*.c -o "$work/launch"
+chmod 0755 "$work/launch"
 
 sh "$here/image/build.sh" "$root"
 
@@ -35,4 +35,4 @@ chmod 0644 "$work/payload.info"
 
 # The device supplies /dev during both provisioning and normal use.
 tar --numeric-owner --exclude='rootfs/dev/*' -C "$work" -czf "$OUT" \
-    payload.info dcau rootfs
+    payload.info launch rootfs

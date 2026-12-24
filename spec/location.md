@@ -7,17 +7,17 @@ underscores and hyphens, without empty, `.` or `..` components.
 
 ```text
 /data/local/chroot/debian/
-    dcau             Native Android launcher
+    launch           Native Android launcher
     payload.info     Original build metadata
     rootfs/          Persistent Debian files
-    dcau.fstab       Optional user-supplied mounts
+    mount.fstab      Optional user-supplied mounts
     mnt/             Mount point created by the launcher
 ```
 
 Keep the executable beside its matching `rootfs/`. The launcher resolves
 its own path through `/proc/self/exe`, so a symlink on the caller's
 `PATH` works from any directory. Protect the installation and
-[optional configuration](tree-layout.md#optional-mounts-in-dcaufstab)
+[optional configuration](tree-layout.md#optional-mounts-in-mountfstab)
 from untrusted writers.
 
 The Debian files share free space with the phone's filesystem. DCAU
