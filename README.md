@@ -157,7 +157,7 @@ The tree starts with 78 packages, including `apt`. Add what you need.
 
 DCAU shares Android's kernel, process list and network. Root commands can
 affect the entire phone. Use only trusted archives and mount configurations.
-DCAU does not start at boot, supervise services or join existing sessions.
+DCAU does not start at boot or supervise services.
 Stopping a tree relies on cgroups. A root process can leave its cgroup.
 
 ## Documentation

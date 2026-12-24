@@ -35,14 +35,14 @@ processes() {
 }
 # The generation of a tree, from the files beside rootfs:
 #   1  launcher graft, no payload.info
-#   2  launcher dcau (DCAU 0.1)
+#   2  launcher dcau (DCAU 0.1), FORMAT_VERSION missing in the release
 #   3  launcher launch
 format=3
 format_of() {
     value=$(sed -n 's/^FORMAT_VERSION=//p' payload.info 2>/dev/null) || :
     case $value in
         [1-9]) echo "$value" ;;
-        '') if [ -x launch ]; then echo 3; elif [ -x graft ]; then echo 1; else echo 0; fi ;;
+        '') if [ -x launch ]; then echo 3; elif [ -x dcau ]; then echo 2; elif [ -x graft ]; then echo 1; else echo 0; fi ;;
         *) echo 0 ;;
     esac
 }

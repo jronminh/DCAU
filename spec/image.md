@@ -54,7 +54,7 @@ Run it after installing `adduser`, whose default UIDs belong to Android.
 | Format | Launcher | `payload.info` |
 | --- | --- | --- |
 | 1 | `graft`, before DCAU had its name | Missing |
-| 2 | `dcau`, DCAU 0.1 | `FORMAT_VERSION=2` |
+| 2 | `dcau`, DCAU 0.1 | `FORMAT_VERSION=2`, or no such line in the release v0.1.0-dev |
 | 3 | `launch` | `FORMAT_VERSION=3` |
 
 It replaces `launch` by rename and runs `./launch --configure`, which checks

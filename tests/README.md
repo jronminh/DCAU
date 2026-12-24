@@ -72,7 +72,9 @@ Expect `device-verified`.
 ## Upgrade from an older format
 
 Run [upgrade.sh](upgrade.sh) inside a disposable **copy** of a tree with
-format 1 or 2, with the paths of `install/device.sh` and the new launcher. It
+format 1 or 2 in `/data/local/chroot`, with the paths of `install/device.sh`
+and the new launcher. Include a tree installed from the released v0.1.0-dev
+archive, whose `payload.info` has no `FORMAT_VERSION`. It
 lists every file that changes and expects `upgrade-verified`.
 
 ## Launcher timings

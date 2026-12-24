@@ -19,6 +19,7 @@ format() { sed -n 's/^FORMAT_VERSION=//p' payload.info 2>/dev/null; }
 before=$(kept) old=$(format)
 [ ! -e launch ] || { echo "this tree has the new launcher already"; exit 1; }
 
+ok "the tree is listed as old" 'sh "$script" list </dev/null | sed -n "/^TREE=${PWD##*/}\$/,/^STATE=/p" | grep -Eq "^STATE=old(-on)?$"'
 snap >before.txt
 cp rootfs/etc/passwd passwd.bak
 sed -i 's/^user:x:2000:/user:x:2001:/' rootfs/etc/passwd
