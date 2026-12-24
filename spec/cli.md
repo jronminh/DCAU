@@ -19,7 +19,7 @@ select the Debian tree.
 | `./launch --no-android [COMMAND [ARG...]]` | Do the same [without Android](tree-layout.md#without-android). |
 | `./launch runuser -l user` | Ask Debian to start a login shell for [user](users.md#accounts). |
 
-Options must come first. For every invocation that builds a tree, [first-use provisioning](payload.md#payload-and-first-use)
+Options must come first. For every invocation that builds a tree, [first-use provisioning](payload.md#first-use)
 takes precedence over the requested program. The installer exits after
 setup. The next invocation removes the completed provisioning area and
 executes its own command. `--start` does both steps in one invocation.

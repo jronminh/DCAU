@@ -1,10 +1,9 @@
 # TODO
 
-## In progress: rebuild installation and upgrade
+## In progress: 0.3.0-dev
 
-Started on 2026-12-24 on the branch `refactor/install-scripts`. Only `script/`
-and `adb/` are being worked on. **Other parts may be broken until this is
-done.** Do not release from this branch.
+Started on 2026-12-24 on the branch `refactor/install-scripts`, which contains
+the hotfix 0.2.1. Not pushed or released yet.
 
 - [x] Split `install/device.sh` into one script per function in `script/`,
   which runs on the phone. `adb/` runs on a computer and uses the same scripts.
@@ -22,13 +21,15 @@ done.** Do not release from this branch.
   XZ1 Compact on 2026-12-24 through a test APK: every item of a card, restore,
   deleting a tree that is on, the time limit and an error in a card.
 
-### Broken by the split
+### Before a release
 
-- [ ] `README.md`, `spec/payload.md`, `spec/location.md` and `tests/README.md`
-  describe the old scripts, the old app, `FORMAT_VERSION`, `resume` and
-  upgrades by path.
-- [ ] `payload/package.sh` still writes `FORMAT_VERSION`, which nothing in
-  `script/` reads.
+- [ ] Decide how versions compare. `0.3.0-dev` and `0.3.0` count as equal, so a
+  tree of the dev version would never be upgraded to the final one.
+- [ ] `.github/workflows/release.yml` marks every tag as the latest release. A
+  dev version should be a pre-release.
+- [ ] Build the launcher, payload and APK of this version in the workflow. All
+  tests so far used the launcher and payload of 0.2.0.
+- [ ] Run `tests/` with that build on a phone, and install the APK over 0.2.0.
 
 ### Decided
 

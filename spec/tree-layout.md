@@ -5,7 +5,7 @@ Later invocations [join it](lifecycle.md#one-invocation).
 DCAU mounts stay inside the namespace. Changes to shared files and kernel
 state can affect Android and survive the last process exiting.
 
-[First use](payload.md#payload-and-first-use) binds `rootfs/` directly with
+[First use](payload.md#first-use) binds `rootfs/` directly with
 `dev,suid` and mounts a temporary `/dev` and `/proc`. The rest of this page describes
 [normal assembly](../runtime/layout.c).
 

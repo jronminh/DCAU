@@ -5,7 +5,7 @@
 The launcher resolves the [installation](location.md) and enters its own
 [cgroup](#trees-and-sessions). What follows depends on the tree.
 
-- **Not configured yet:** [first use](payload.md#payload-and-first-use)
+- **Not configured yet:** [first use](payload.md#first-use)
   configures Debian and exits.
 - **Off:** the launcher creates a mount namespace with recursive slave
   propagation, builds the [runtime layout](tree-layout.md) and runs the

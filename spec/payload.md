@@ -1,6 +1,6 @@
 # Payload
 
-## Payload and first use
+## Contents
 
 The installation archive has three top-level entries.
 
@@ -10,10 +10,22 @@ The installation archive has three top-level entries.
 | `payload.info` | Build metadata, mode 0644 |
 | `rootfs/` | Configured Debian minbase tree |
 
-The [ADB installer](../install/adb.sh) checks the transferred archive
-against the host SHA-256, extracts it with numeric ownership and permissions
-preserved, then runs `./launch true`. For manual deployment, extract into a
-fresh [installation directory](location.md) as root and run the same command.
+## Installation
+
+[install.sh](../script/setup/install.sh) installs an archive or a backup as
+`/data/local/chroot/NAME`. The app and [adb/install.sh](../adb/install.sh) run it.
+
+1. Extract into `NAME.patch`, with numeric ownership and permissions preserved.
+   What an earlier attempt with this name left there is deleted.
+2. Run the launcher of the archive once, which configures a new payload, and
+   once more to run a command in Debian.
+3. Rename `NAME.patch` to `NAME`. If a step fails, delete it.
+
+An interrupted installation is never listed as a tree. To install by hand
+instead, extract into a fresh [installation directory](location.md) as root and
+run `./launch true`.
+
+## First use
 
 [provision.c](../runtime/provision.c) selects the startup path using files
 under `rootfs/provision/`.
@@ -47,28 +59,27 @@ Run it after installing `adduser`, whose default UIDs belong to Android.
 
 ## Upgrades
 
-[upgrade.sh](../install/upgrade.sh) and the app run the `upgrade` command of
-[device.sh](../install/device.sh). It chooses the steps from the files beside
-`rootfs`, mainly `FORMAT_VERSION` in `payload.info`.
+The app and [adb/upgrade.sh](../adb/upgrade.sh) run
+[upgrade.sh](../script/setup/upgrade.sh). It compares `DCAU_VERSION` in
+`payload.info` with the version of the new launcher.
 
-| Format | Launcher | `payload.info` |
-| --- | --- | --- |
-| 1 | `graft`, before DCAU had its name | Missing |
-| 2 | `dcau`, DCAU 0.1 | `FORMAT_VERSION=2`, or no such line in the release v0.1.0-dev |
-| 3 | `launch` | `FORMAT_VERSION=3` |
+| Tree | Result |
+| --- | --- |
+| Older | Upgraded |
+| Same version | Left alone |
+| Newer, or without `payload.info` | Refused |
 
 It replaces `launch` by rename and runs `./launch --configure`, which checks
-the tree before it changes anything. For formats 1 and 2 it then restores
-Debian's PAM files, removes the old configuration script and copies
-`dcau.fstab` to `mount.fstab`. Last it records the format, `DCAU_VERSION` and
-`REVISION` in `payload.info`. If a step fails, it restores the previous
-launcher; settings that were already changed stay changed.
+the tree before it changes anything. Then it removes what DCAU 0.1 needed in
+Debian: changes to PAM files and the old configuration script. It copies
+`dcau.fstab` to `mount.fstab`. Last it records `DCAU_VERSION` and `REVISION` in
+`payload.info`, so an interrupted upgrade can run again. If a step fails, it
+restores the previous launcher; settings that were already changed stay changed.
 
-It refuses a newer format, and a tree whose first use has not finished. Use
-`apt` to update Debian.
+It refuses a tree whose first use has not finished. Use `apt` to update Debian.
 
-To go back, rename `launch.old` to `launch`. The launchers `graft` and `dcau`
-still start Debian afterwards but without the Android commands.
+To go back, rename `launch.old` to `launch`. The launcher `dcau` still starts
+Debian afterwards but without the Android commands.
 
 ## Build inputs
 
@@ -84,7 +95,7 @@ package descriptions through `/etc/apt/apt.conf.d/90languages`.
 tree archive. The [release workflow](../.github/workflows/release.yml) runs
 the two steps on arm64 and x86-64 machines.
 
-`payload.info` records `NAME=dcau`, [`FORMAT_VERSION`](#upgrades), `DCAU_VERSION` from
+`payload.info` records `NAME=dcau`, `DCAU_VERSION` from
 [VERSION](../VERSION), source revision, architecture, Debian version,
 codename, variant and UTC build date. Set `REVISION` to override the short
 Git HEAD revision, which defaults to `unknown` if unavailable. The Debian

@@ -16,7 +16,6 @@ codename=$(sed -n 's/^VERSION_CODENAME=//p' "$work/os-release")
 : "${version:?missing Debian version}" "${codename:?missing Debian codename}"
 cat >"$work/payload.info" <<EOF
 NAME=dcau
-FORMAT_VERSION=3
 DCAU_VERSION=$(cat "$here/../VERSION")
 REVISION=$(sh "$here/../runtime/build.sh" --revision)
 ARCH=arm64

@@ -16,7 +16,8 @@ use Android commands such as `am`, `pm` and `dumpsys`.
 - **Tree build:** an arm64 Debian or Ubuntu host with root and internet access.
 - **Install from a computer:** ADB (`adb` or `adb.exe`).
 
-Version 0.2 was tested on the LG G8 (LineageOS 21, Android 14) only. Version
+The scripts and the app of 0.3.0-dev were tested on the Sony Xperia XZ1
+Compact (Android 14) only. Version 0.2 ran on the LG G8 (LineageOS 21, Android 14). Version
 0.1 also ran on the Samsung Galaxy S21 FE (Android 15).
 
 ## Build
@@ -49,55 +50,48 @@ Download `dcau-installer.apk` from the
 and install it on the phone. The app requires Android 10 or newer. It
 contains the payload and does not use the network.
 
-Grant the app root access in Magisk. Magisk 31.1 and newer do not show a
-root prompt: open **Superuser > Grant Superuser** and enable DCAU. Older
+Grant DCAU Manager root access in Magisk. Magisk 31.1 and newer do not show a
+root prompt: open **Superuser > Grant Superuser** and enable it. Older
 versions ask when the app first runs `su`.
 
-The app lists every tree in `/data/local/chroot` and whether it is on.
-**Install a new tree** in the menu asks for a name and installs the payload
-or a backup stored on the phone.
+The app shows a card for every tree in `/data/local/chroot`. The icons at the
+top install a new tree from the payload or a backup, read all trees again and
+show details of the app. A card has the state of the tree, a button that turns
+it on or off, and a menu.
 
-Tap a tree to send it commands. Each one runs as root in its own shell, so
-`cd` does not carry over to the next. The output appears as it is written,
-and commands keep running when the app closes. Tap an earlier command to
-edit it, or the line under a running one to stop it. `clear` forgets the
-commands that have ended. Commands get no input; use a terminal or SSH for
-interactive programs.
-
-**Launch** builds the tree and keeps it on in the background, like
-`launch --start`. Otherwise it is on only while a command or daemon runs. A
-restart of the phone turns it off. **Terminate** stops everything in the
-tree. The menu has the rest:
-
+- **On** keeps the tree on in the background, like `launch --start`. Otherwise
+  it is on only while a command or daemon runs. A restart of the phone turns
+  it off. Turning it off stops everything in the tree.
+- **Send command** runs one of five checks and shows the output in the card:
+  running processes, disk space, packages, network and Android access. For
+  other commands use a terminal emulator or SSH.
 - **Info** has the paths of `su`, the launcher and the rootfs, a command that
   opens a shell, and the SSH address while `sshd` runs. Tap one to copy it.
   While the tree is off, **Android inside** chooses whether the app starts it
   with `--no-android`.
-- **Upgrade** appears for a tree made by another version of DCAU. It does the
-  same as [install/upgrade.sh](#upgrade).
+- **Upgrade** appears for a tree made by an older version of DCAU. It does the
+  same as [adb/upgrade.sh](#upgrade).
 - **Back up** writes `Download/NAME-YYYYMMDD-HHMMSS.tar.gz`. The tree must
-  be off, and the app offers to terminate it.
+  be off, and the app offers to turn it off.
 - **Delete** erases the tree with all its files.
 
 A tree started by DCAU 0.1 cannot be stopped from the app. Upgrade it, then
 restart the phone. The app source and build script are in
-[android](android/). It runs [install/device.sh](install/device.sh) as root.
+[android](android/). It runs the scripts in [script](script/) as root.
 
 ### ADB
 
-Connect the phone, authorize ADB and choose a **new** directory under a
-root-owned parent with mode 0700. Set `ANDROID_SERIAL` if multiple devices
-are connected. The installer creates missing directories and refuses to
-overwrite an existing installation.
+Connect the phone, authorize ADB and choose a **new** name for the tree. Set
+`ANDROID_SERIAL` if multiple devices are connected.
 
 ```sh
-sh install/adb.sh /mnt/c/path/dcau.tar.gz /data/local/chroot/debian
+sh adb/install.sh /mnt/c/path/dcau.tar.gz debian
 ```
 
-The installer transfers the archive, checks its SHA-256 and configures
-Debian on the phone. This needs no network. If it is interrupted, run
-`./launch` in the installation directory to resume.
-See [first use](spec/payload.md#payload-and-first-use).
+This installs `/data/local/chroot/debian` with the same script as the app. It
+checks the SHA-256 of the archive, configures Debian on the phone and tries it
+before the tree gets its name. This needs no network. If it is interrupted,
+run it again. See [installation](spec/payload.md#installation).
 
 ## Upgrade
 
@@ -105,13 +99,14 @@ DCAU itself is one file, `launch`. Upgrading replaces it and keeps your
 Debian files, packages, password, DNS and SSH settings.
 
 ```sh
-sh install/upgrade.sh /path/to/launch /data/local/chroot/debian
+sh adb/upgrade.sh /path/to/launch debian
 ```
 
-Take `launch` from a release or build it. The previous launcher stays
-beside it as `launch.old`, or under its own name if that was `dcau` or
-`graft`. A running tree keeps its mounts until it stops. If you start DCAU by
-path, change the old name to `launch`.
+Take `launch` from a release or build it. A tree of the same version is left
+alone and one of a newer version is refused. The previous launcher stays
+beside the new one as `launch.old`, or as `dcau` if it was from DCAU 0.1. A
+running tree keeps its mounts until it stops. If you start DCAU by path, change
+the old name to `launch`.
 See [upgrades](spec/payload.md#upgrades) for going back.
 
 ## Use

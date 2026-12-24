@@ -58,7 +58,7 @@ int main(int argc, char **argv)
         return 0;
     }
     if (argc > 1 && !strcmp(argv[1], "--version")) {
-        // The same fields as payload.info, for install/upgrade.sh.
+        // The same fields as payload.info, for script/setup/upgrade.sh.
         puts("DCAU_VERSION=" VERSION "\nREVISION=" REVISION);
         return 0;
     }

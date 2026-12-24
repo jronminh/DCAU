@@ -56,26 +56,31 @@ sh provision.sh /path/to/launch /data/local/chroot/debian/rootfs /data/local/chr
 
 Expect `provision-verified`.
 
-## Commands of the app
+## Scripts
 
-[device.sh](device.sh) checks [install/device.sh](../install/device.sh),
-which the app and `install/upgrade.sh` run as root. Copy it to the phone
-as `device-test.sh` and run it as Android root in a directory with space for a backup. It creates and deletes trees named
-`dcau-test-a` and `dcau-test-b` and leaves the others alone.
+[device.sh](device.sh) checks the scripts in [script](../script/), and the
+launcher the way the app calls it. Copy it to the phone as `device-test.sh` and
+run it as Android root in a directory with space for a backup. It creates and
+deletes the trees `dcau-test-a`, `dcau-test-b` and `dcau-test-l` and leaves all
+others alone.
 
 ```sh
-sh device-test.sh /path/to/install/device.sh /path/to/dcau.tar.gz /path/to/launch
+sh device-test.sh /path/to/script /path/to/dcau.tar.gz /path/to/launch
 ```
 
 Expect `device-verified`.
 
-## Upgrade from an older format
+## Upgrade from DCAU 0.1
 
-Run [upgrade.sh](upgrade.sh) inside a disposable **copy** of a tree with
-format 1 or 2 in `/data/local/chroot`, with the paths of `install/device.sh`
-and the new launcher. Include a tree installed from the released v0.1.0-dev
-archive, whose `payload.info` has no `FORMAT_VERSION`. It
-lists every file that changes and expects `upgrade-verified`.
+Install the archive of the release v0.1.0-dev as a disposable tree. Run
+[upgrade.sh](upgrade.sh) as Android root inside its directory. It lists every
+file that changes.
+
+```sh
+sh upgrade.sh /path/to/script /path/to/launch
+```
+
+Expect `upgrade-verified`.
 
 ## Launcher timings
 

@@ -92,7 +92,7 @@ jobs:
           export REVISION="${GITHUB_SHA::7}"
           mkdir -p dist
           TREE=/tmp/tree/tree.tar OUT="$PWD/dist/dcau.tar.gz" sh payload/package.sh
-          # install/upgrade.sh needs only the launcher.
+          # adb/upgrade.sh needs only the launcher.
           tar -xzOf dist/dcau.tar.gz launch >dist/launch
           cd dist
           sha256sum dcau.tar.gz >dcau.tar.gz.sha256
