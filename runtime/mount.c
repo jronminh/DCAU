@@ -4,11 +4,15 @@
 #include "dcau.h"
 
 #include <err.h>
+#include <errno.h>
+#include <limits.h>
 #include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mount.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 void isolate(void)
 {
@@ -136,4 +140,25 @@ void bind_path(const char *source, const char *target, unsigned long flags)
         err(1, "bind %s at %s", source, target);
     if (flags & MS_RDONLY)
         check_subtree(target, 1);
+}
+
+void directory(const char *path)
+{
+    struct stat st;
+    if (stat(path, &st) < 0) {
+        if (errno != ENOENT) err(1, "stat %s", path);
+        if (mkdir(path, 0755) == 0) return;
+        if (errno != EEXIST || stat(path, &st) < 0) err(1, "mkdir %s", path);
+    }
+    if (!S_ISDIR(st.st_mode)) errx(1, "%s is not a directory", path);
+}
+
+void copy_link(const char *source, const char *target)
+{
+    char value[PATH_MAX];
+    ssize_t n = readlink(source, value, sizeof(value));
+    if (n < 0) err(1, "readlink %s", source);
+    if ((size_t)n == sizeof(value)) errx(1, "link too long at %s", source);
+    value[n] = 0;
+    if (symlink(value, target) < 0) err(1, "symlink %s", target);
 }

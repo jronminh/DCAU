@@ -1,3 +1,4 @@
+// Everything a session takes from Android. --no-android skips this file.
 #include "dcau.h"
 
 #include <dirent.h>
@@ -90,7 +91,7 @@ static void write_environment(FILE *out)
         errx(1, "missing PATH, BOOTCLASSPATH or ANDROID_ROOT in Android environment");
 }
 
-void android_commands(void)
+static void android_commands(void)
 {
     if (mkdir(".dcau", 0755))
         err(1, ".dcau");
@@ -104,7 +105,7 @@ void android_commands(void)
         err(1, "chmod Android command files");
 }
 
-void storage_links(void)
+static void storage_links(void)
 {
     if (mkdir("storage", 0755) || mkdir("storage/emulated", 0755) ||
         mkdir("storage/self", 0755) ||
@@ -113,7 +114,7 @@ void storage_links(void)
         err(1, "prepare shared storage paths");
 }
 
-void attach_storage(const char *root)
+static void attach_storage(const char *root)
 {
     DIR *dir = opendir("mnt/shared");
     if (!dir)
@@ -141,4 +142,53 @@ void attach_storage(const char *root)
     path_join(primary, target, "0");
     path_join(target, root, "mnt/shared");
     bind_path(primary, target, 0);
+}
+
+static void partition(const char *root, const char *source, int optional)
+{
+    char target[PATH_MAX];
+    path_join(target, root, source + 1);
+    if (optional) {
+        struct stat st;
+        if (lstat(source, &st) < 0) {
+            if (errno == ENOENT) return;
+            err(1, "lstat %s", source);
+        }
+        if (S_ISLNK(st.st_mode)) {
+            copy_link(source, target);
+            return;
+        }
+        if (!S_ISDIR(st.st_mode)) return;
+    }
+    directory(target);
+    bind_path(source, target, MS_REC | MS_RDONLY);
+}
+
+static void partitions(const char *root)
+{
+    partition(root, "/system", 0);
+    partition(root, "/vendor", 0);
+    partition(root, "/apex", 0);
+    partition(root, "/linkerconfig", 0);
+    partition(root, "/product", 1);
+    partition(root, "/system_ext", 1);
+    partition(root, "/odm", 1);
+}
+
+/* Take the paths Android needs before Debian's own directories are bound. */
+void android_claim(const char *root)
+{
+    partitions(root);
+    android_commands();
+    storage_links();
+}
+
+void android_attach(const char *root)
+{
+    if (access("/dev/binderfs/binder", F_OK) == 0) {
+        char target[PATH_MAX];
+        path_join(target, root, "dev/binderfs");
+        bind_path("/dev/binderfs", target, 0);
+    }
+    attach_storage(root);
 }

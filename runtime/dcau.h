@@ -9,12 +9,13 @@ void require_unmounted(const char *target);
 void additional_mounts(const char *base, const char *root);
 void bind_path(const char *source, const char *target, unsigned long flags);
 void rebind(const char *target, unsigned long flags);
+void directory(const char *path);
+void copy_link(const char *source, const char *target);
 int mounted_as(const char *path, const char *type);
 
 void sync_timezone(const char *rootfs);
-void android_commands(void);
-void storage_links(void);
-void attach_storage(const char *root);
+void android_claim(const char *root);
+void android_attach(const char *root);
 
 void session_join(void);
 void session_list(void);

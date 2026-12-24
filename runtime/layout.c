@@ -9,47 +9,6 @@
 
 #include "dcau.h"
 
-static void directory(const char *path)
-{
-    struct stat st;
-    if (stat(path, &st) < 0) {
-        if (errno != ENOENT) err(1, "stat %s", path);
-        if (mkdir(path, 0755) == 0) return;
-        if (errno != EEXIST || stat(path, &st) < 0) err(1, "mkdir %s", path);
-    }
-    if (!S_ISDIR(st.st_mode)) errx(1, "%s is not a directory", path);
-}
-
-static void copy_link(const char *source, const char *target)
-{
-    char value[PATH_MAX];
-    ssize_t n = readlink(source, value, sizeof(value));
-    if (n < 0) err(1, "readlink %s", source);
-    if ((size_t)n == sizeof(value)) errx(1, "link too long at %s", source);
-    value[n] = 0;
-    if (symlink(value, target) < 0) err(1, "symlink %s", target);
-}
-
-static void partition(const char *root, const char *source, int optional)
-{
-    char target[PATH_MAX];
-    path_join(target, root, source + 1);
-    if (optional) {
-        struct stat st;
-        if (lstat(source, &st) < 0) {
-            if (errno == ENOENT) return;
-            err(1, "lstat %s", source);
-        }
-        if (S_ISLNK(st.st_mode)) {
-            copy_link(source, target);
-            return;
-        }
-        if (!S_ISDIR(st.st_mode)) return;
-    }
-    directory(target);
-    bind_path(source, target, MS_REC | MS_RDONLY);
-}
-
 static void kernel(const char *root, const char *source, const char *type,
                    unsigned long flags, const char *alias)
 {
@@ -67,7 +26,7 @@ static void tmpfs(const char *name, const char *target, unsigned long flags,
         err(1, "mount tmpfs on %s", target);
 }
 
-static void interfaces(const char *root, int android)
+static void interfaces(const char *root)
 {
     char target[PATH_MAX];
     directory("sys");
@@ -90,10 +49,6 @@ static void interfaces(const char *root, int android)
     bind_path("/dev", target, MS_RDONLY);
     path_join(target, root, "dev/pts");
     bind_path("/dev/pts", target, 0);
-    if (android && access("/dev/binderfs/binder", F_OK) == 0) {
-        path_join(target, root, "dev/binderfs");
-        bind_path("/dev/binderfs", target, 0);
-    }
     tmpfs("tree-block", "dev/block", MS_RDONLY | MS_NOSUID | MS_NODEV, "mode=0755");
     tmpfs("tree-shm", "dev/shm", MS_NOSUID | MS_NODEV, "mode=1777");
 
@@ -145,18 +100,7 @@ static void debian(const char *rootfs, const char *root)
     closedir(dir);
 }
 
-static void partitions(const char *root)
-{
-    partition(root, "/system", 0);
-    partition(root, "/vendor", 0);
-    partition(root, "/apex", 0);
-    partition(root, "/linkerconfig", 0);
-    partition(root, "/product", 1);
-    partition(root, "/system_ext", 1);
-    partition(root, "/odm", 1);
-}
-
-/* Debian needs none of the parts guarded by android. */
+/* Kernel interfaces and Debian. android.c adds everything from Android. */
 void assemble(const char *base, const char *rootfs, const char *root, int android)
 {
     sync_timezone(rootfs);
@@ -168,15 +112,12 @@ void assemble(const char *base, const char *rootfs, const char *root, int androi
 
     tmpfs("tree-root", root, 0, "size=128k,mode=0755");
     if (chdir(root) < 0) err(1, "chdir %s", root);
-    if (android) {
-        partitions(root);
-        android_commands();
-        storage_links();
-    }
-    interfaces(root, android);
+    if (android)
+        android_claim(root);
+    interfaces(root);
     debian(rootfs, root);
     if (android)
-        attach_storage(root);
+        android_attach(root);
     additional_mounts(base, root);
     if (mount(NULL, root, NULL, MS_REMOUNT | MS_RDONLY, NULL) < 0)
         err(1, "remount %s read-only", root);
