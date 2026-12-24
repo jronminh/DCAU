@@ -27,6 +27,10 @@ final class Root {
     private Root() {
     }
 
+    static String explain(String error) {
+        return error.contains("Permission denied") && error.length() < 60 ? DENIED : error;
+    }
+
     static String quote(String value) {
         return "'" + value.replace("'", "'\\''") + "'";
     }
@@ -40,11 +44,8 @@ final class Root {
 
     static void run(Context context, OutputStream out, Progress progress, String... command)
             throws IOException {
-        StringBuilder script = new StringBuilder("set --");
-        for (String word : command) script.append(' ').append(quote(word));
-        script.append('\n').append(text(context, "device.sh"));
-
-        Process process = start(script.toString());
+        Process process = start(context, command);
+        process.getOutputStream().close();
         ByteArrayOutputStream errors = new ByteArrayOutputStream();
         Thread reader = new Thread(() -> {
             try {
@@ -60,7 +61,7 @@ final class Root {
             reader.join(1000);
             if (code == 0) return;
             String message = new String(errors.toByteArray(), StandardCharsets.UTF_8).trim();
-            if (message.contains("Permission denied") && message.length() < 60) message = DENIED;
+            message = explain(message);
             if (message.isEmpty()) message = "The root command ended with status " + code;
             if (message.length() > 800) message = message.substring(message.length() - 800);
             throw new IOException(message);
@@ -71,12 +72,14 @@ final class Root {
         }
     }
 
-    private static Process start(String script) throws IOException {
+    /** Starts a command and leaves its input open. */
+    static Process start(Context context, String... command) throws IOException {
+        StringBuilder script = new StringBuilder("set --");
+        for (String word : command) script.append(' ').append(quote(word));
+        script.append('\n').append(text(context, "device.sh"));
         for (String su : SU) {
             try {
-                Process process = new ProcessBuilder(su, "-c", script).start();
-                process.getOutputStream().close();
-                return process;
+                return new ProcessBuilder(su, "-c", script.toString()).start();
             } catch (IOException ignored) {
                 // Try the next location.
             }

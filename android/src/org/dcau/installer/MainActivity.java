@@ -7,7 +7,6 @@ import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.res.TypedArray;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
@@ -18,16 +17,20 @@ import android.provider.MediaStore;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
-import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.widget.Toolbar;
 
 import java.io.File;
 import java.io.IOException;
@@ -40,8 +43,8 @@ import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
 
-/** Lists the trees in /data/local/chroot and manages one of them at a time. */
-public class MainActivity extends Activity {
+/** Lists the trees in /data/local/chroot and sends commands to one of them. */
+public class MainActivity extends Activity implements Console.Listener {
     private static final int REQUEST_ARCHIVE = 1;
     private static final int MATCH = LinearLayout.LayoutParams.MATCH_PARENT;
     private static final int WRAP = LinearLayout.LayoutParams.WRAP_CONTENT;
@@ -51,9 +54,10 @@ public class MainActivity extends Activity {
         String run() throws Exception;
     }
 
-    private LinearLayout page;
-    private TextView progressText;
+    private Toolbar toolbar;
+    private FrameLayout content;
     private View progress;
+    private TextView progressText;
     private SharedPreferences settings;
     private PowerManager.WakeLock wakeLock;
 
@@ -66,6 +70,13 @@ public class MainActivity extends Activity {
     private String ownVersion = "";
     private String ownRevision = "";
     private boolean busy;
+    private boolean resumed;
+
+    /** The page of a tree that takes commands. */
+    private Console console;
+    private View consolePage;
+    private EditText input;
+    private Button send;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -87,24 +98,25 @@ public class MainActivity extends Activity {
             error = e.getMessage();
         }
 
-        LinearLayout root = column();
-        root.setFitsSystemWindows(true);
+        toolbar = new Toolbar(this);
+        toolbar.setNavigationOnClickListener(v -> onBackPressed());
+        content = new FrameLayout(this);
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(20), dp(8), dp(20), dp(8));
         bar.addView(new ProgressBar(this), new LinearLayout.LayoutParams(dp(24), dp(24)));
-        progressText = label("", 14);
+        progressText = Views.label(this, "", 14);
         progressText.setPadding(dp(12), 0, 0, 0);
         bar.addView(progressText);
         progress = bar;
-        page = column();
-        page.setPadding(dp(20), dp(16), dp(20), dp(24));
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(page);
-        root.addView(scroll, new LinearLayout.LayoutParams(MATCH, 0, 1));
+        progress.setVisibility(View.GONE);
+
+        LinearLayout root = Views.column(this);
+        root.setFitsSystemWindows(true);
+        root.addView(toolbar);
+        root.addView(content, new LinearLayout.LayoutParams(MATCH, 0, 1));
         root.addView(progress);
         setContentView(root);
-        progress.setVisibility(View.GONE);
     }
 
     @Override
@@ -117,7 +129,15 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
         refresh();
+    }
+
+    @Override
+    protected void onPause() {
+        resumed = false;
+        if (console != null) console.stop();
+        super.onPause();
     }
 
     @Override
@@ -129,6 +149,10 @@ public class MainActivity extends Activity {
         }
     }
 
+    private int dp(int value) {
+        return Views.dp(this, value);
+    }
+
     // Work
 
     private void refresh() {
@@ -137,6 +161,11 @@ public class MainActivity extends Activity {
 
     /** Runs work outside the UI thread, then reads all trees again. */
     private void work(String text, Work work) {
+        work(text, work, null);
+    }
+
+    /** after runs on the UI thread when nothing failed. */
+    private void work(String text, Work work, Runnable after) {
         if (busy) return;
         busy = true;
         error = null;
@@ -171,7 +200,9 @@ public class MainActivity extends Activity {
                 error = failed;
                 if (trees != null && selected != null && trees.find(selected) == null) selected = null;
                 if (done != null) Toast.makeText(this, done, Toast.LENGTH_LONG).show();
-                if (!isDestroyed()) draw();
+                if (isDestroyed()) return;
+                draw();
+                if (after != null && failed == null) after.run();
             });
         }).start();
     }
@@ -197,229 +228,353 @@ public class MainActivity extends Activity {
         draw();
     }
 
+    private Tree current() {
+        return listing == null || selected == null ? null : listing.find(selected);
+    }
+
     private void draw() {
-        page.removeAllViews();
-        Tree tree = listing == null || selected == null ? null : listing.find(selected);
+        Tree tree = current();
+        toolbar.setTitle(tree == null ? "DCAU" : tree.name);
+        toolbar.setSubtitle(tree == null ? null : tree.stateText());
+        toolbar.setNavigationIcon(tree == null
+                ? null : Views.drawable(this, android.R.attr.homeAsUpIndicator));
+        Menu menu = toolbar.getMenu();
+        menu.clear();
         if (tree == null) {
-            drawList();
+            listMenu(menu);
         } else {
-            drawTree(tree);
+            treeMenu(menu, tree);
         }
-        if (busy) disable(page);
-    }
 
-    private void disable(View view) {
-        if (view instanceof LinearLayout) {
-            LinearLayout group = (LinearLayout) view;
-            for (int i = 0; i < group.getChildCount(); i++) disable(group.getChildAt(i));
+        boolean commands = tree != null && (tree.on() || tree.off());
+        if (console != null && (!commands || !console.tree.equals(tree.name))) {
+            // The list is missing after an error. The page itself may stay.
+            console.stop();
+            console = null;
         }
-        if (view.isClickable()) view.setEnabled(false);
-    }
-
-    private void drawError() {
-        if (error == null) return;
-        TextView view = label(error, 14);
-        view.setTextColor(0xFFD32F2F);
-        view.setTextIsSelectable(true);
-        view.setPadding(0, dp(12), 0, dp(4));
-        page.addView(view);
-    }
-
-    private void drawList() {
-        page.addView(title("DCAU"));
-        page.addView(faint("Version " + ownVersion));
-        drawError();
-        if (listing != null) {
-            for (Tree tree : listing.trees) {
-                LinearLayout row = row(() -> show(tree.name));
-                row.addView(label(tree.name, 18));
-                row.addView(faint(tree.stateText()));
-                page.addView(row);
-            }
-            if (listing.trees.isEmpty()) {
-                TextView empty = label("There are no trees yet.", 16);
-                empty.setPadding(0, dp(20), 0, dp(8));
-                page.addView(empty);
-            }
-            page.addView(button("Install a new tree", this::askName));
-        }
-        page.addView(button("Refresh", this::refresh));
-    }
-
-    private void drawTree(Tree tree) {
-        page.addView(title(tree.name));
-        page.addView(label(tree.stateText(), 16));
-        StringBuilder facts = new StringBuilder();
-        if (!tree.debian.isEmpty()) facts.append("Debian ").append(tree.debian).append('\n');
-        if (!tree.version.isEmpty()) {
-            facts.append("DCAU ").append(tree.version).append(" (").append(tree.revision).append(")\n");
-        }
-        if (tree.on()) facts.append(tree.android ? "Android is available inside\n" : "Without Android\n");
-        page.addView(faint(facts.append(tree.path()).toString()));
-        drawError();
-
-        if (tree.state.equals("unknown")) {
-            page.addView(note("This directory has a rootfs but no launcher that the app knows. "
-                    + "It can only be managed by hand."));
-        } else if (tree.unfinished()) {
-            page.addView(note("The installation was interrupted. It continues where it stopped."));
-            page.addView(button("Resume", () -> work("Configuring Debian…", () -> {
-                Root.run(this, "resume", tree.name);
-                return null;
-            })));
-            page.addView(button("Delete", () -> confirmDelete(tree)));
-        } else if (tree.old()) {
-            if (tree.state.equals("old-on")) {
-                page.addView(note("This tree was started by DCAU 0.1, which cannot stop it. "
-                        + "Restart the phone to turn it off."));
-            }
-            drawAccess(tree);
-            drawMaintenance(tree);
-        } else if (tree.on() || tree.off()) {
-            drawPower(tree);
-            drawAccess(tree);
-            drawMaintenance(tree);
+        View page;
+        if (commands) {
+            if (console == null) consolePage = commandPage(tree);
+            if (resumed && !busy) console.start();
+            send.setEnabled(!busy);
+            page = consolePage;
         } else {
-            page.addView(note("The tree is starting, stopping or being installed."));
+            page = scroll(tree == null ? listPage() : otherPage(tree));
         }
-        page.addView(button("Refresh", this::refresh));
+        if (content.getChildAt(0) != page) {
+            content.removeAllViews();
+            content.addView(page);
+        }
+        if (commands && error != null) {
+            String message = error;
+            error = null;
+            alert(message);
+        }
     }
 
-    private void drawPower(Tree tree) {
-        if (tree.on()) {
-            page.addView(section("Sessions"));
-            for (Tree.Session session : tree.sessions) {
-                LinearLayout line = new LinearLayout(this);
-                line.setGravity(Gravity.CENTER_VERTICAL);
-                LinearLayout text = column();
-                text.addView(code(session.command));
-                text.addView(faint(session.processes.equals("1")
-                        ? "1 process" : session.processes + " processes"));
-                line.addView(text, new LinearLayout.LayoutParams(0, WRAP, 1));
-                line.addView(button("Stop", () -> work("Stopping…", () -> {
-                    Root.run(this, "stop", tree.name, session.id);
-                    return null;
-                })), new LinearLayout.LayoutParams(WRAP, WRAP));
-                page.addView(line);
-            }
-            page.addView(button("Turn off", () -> confirm("Turn off " + tree.name + "?",
+    private void item(Menu menu, String text, Runnable click) {
+        menu.add(text).setEnabled(!busy).setOnMenuItemClickListener(i -> {
+            click.run();
+            return true;
+        });
+    }
+
+    private void listMenu(Menu menu) {
+        if (listing != null) item(menu, "Install a new tree", this::askName);
+        item(menu, "Refresh", this::refresh);
+        item(menu, "Info", () -> {
+            LinearLayout rows = Views.column(this);
+            detail(rows, "DCAU", ownVersion + " (" + ownRevision + ")");
+            if (listing != null) detail(rows, "su", listing.su);
+            detail(rows, "Trees", Tree.PARENT);
+            info("DCAU", rows);
+        });
+    }
+
+    private void treeMenu(Menu menu, Tree tree) {
+        item(menu, "Info", () -> treeInfo(tree));
+        if (tree.on() || tree.off()) {
+            if (tree.on()) item(menu, "Turn off", () -> confirm("Turn off " + tree.name + "?",
                     "Everything running in this tree is stopped.", "Turn off",
                     () -> work("Turning off…", () -> {
                         Root.run(this, "stop", tree.name);
                         return null;
-                    }))));
-        }
-
-        page.addView(section("Run in the background"));
-        EditText command = new EditText(this);
-        command.setTypeface(Typeface.MONOSPACE);
-        command.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        command.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        command.setHint("For example: service ssh start");
-        command.setText(settings.getString("command:" + tree.name, ""));
-        page.addView(command);
-        if (tree.off()) {
-            Switch android = new Switch(this);
-            android.setText("Make Android available inside");
-            android.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-            android.setPadding(dp(4), dp(8), dp(4), dp(8));
-            android.setChecked(useAndroid(tree));
-            android.setOnCheckedChangeListener((view, on) -> {
-                settings.edit().putBoolean("android:" + tree.name, on)
-                        .putString("command:" + tree.name, command.getText().toString()).apply();
-                draw();
+                    })));
+            item(menu, "Clear output", () -> {
+                console.stop();
+                work("Clearing…", () -> {
+                    Root.run(this, "clear", tree.name);
+                    return null;
+                });
             });
-            page.addView(android);
-        }
-        page.addView(button("Run", () -> {
-            String line = command.getText().toString().trim();
-            if (line.isEmpty()) {
-                command.setError("Enter a command");
-                return;
-            }
-            settings.edit().putString("command:" + tree.name, line).apply();
             // A tree that is on keeps the choice it was started with.
-            String android = (tree.on() ? tree.android : useAndroid(tree)) ? "yes" : "no";
-            work("Starting…", () -> {
-                Root.run(this, "run", tree.name, android, line);
-                return null;
+            MenuItem android = menu.add("Android inside");
+            android.setCheckable(true).setChecked(tree.on() ? tree.android : useAndroid(tree));
+            android.setEnabled(tree.off() && !busy).setOnMenuItemClickListener(i -> {
+                settings.edit().putBoolean("android:" + tree.name, !useAndroid(tree)).apply();
+                draw();
+                return true;
             });
+        }
+        boolean current = tree.version.equals(ownVersion) && tree.revision.equals(ownRevision);
+        if (tree.old() || (tree.on() || tree.off()) && !current) {
+            item(menu, "Upgrade launcher", () -> confirm("Upgrade the launcher of " + tree.name + "?",
+                    "This installs " + ownVersion + " (" + ownRevision + "). Debian and all files "
+                            + "in the tree are kept, and so is the current launcher. "
+                            + "Programs that are running continue.",
+                    "Upgrade", () -> upgrade(tree)));
+        }
+        if (tree.on() || tree.off()) {
+            item(menu, "Configure again", () -> work("Configuring…", () -> {
+                Root.run(this, "configure", tree.name);
+                return "Configured " + tree.name;
+            }));
+        }
+        if (tree.on()) {
+            item(menu, "Back up", () -> confirm("Turn off " + tree.name + " and back it up?",
+                    "Everything running in this tree is stopped first.",
+                    "Turn off and back up", () -> backup(tree)));
+        } else if (tree.off() || tree.state.equals("old")) {
+            item(menu, "Back up", () -> backup(tree));
+        }
+        if (tree.on() || tree.off() || tree.unfinished() || tree.state.equals("old")) {
+            item(menu, "Delete", () -> confirmDelete(tree));
+        }
+        item(menu, "Refresh", this::refresh);
+    }
+
+    private ScrollView scroll(View view) {
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(view);
+        return scroll;
+    }
+
+    private View listPage() {
+        LinearLayout page = Views.column(this);
+        if (error != null) {
+            TextView view = text(error);
+            view.setTextColor(0xFFE05555);
+            view.setTextIsSelectable(true);
+            page.addView(view);
+        }
+        if (listing == null) return page;
+        for (Tree tree : listing.trees) {
+            LinearLayout row = Views.row(this, () -> {
+                if (!busy) show(tree.name);
+            });
+            row.addView(Views.label(this, tree.name, 18));
+            row.addView(Views.faint(this, tree.stateText()));
+            page.addView(row);
+        }
+        if (listing.trees.isEmpty()) {
+            page.addView(text("There are no trees yet. Install one from the menu."));
+        }
+        return page;
+    }
+
+    /** A tree that cannot take commands. */
+    private View otherPage(Tree tree) {
+        LinearLayout page = Views.column(this);
+        if (error != null) {
+            TextView view = text(error);
+            view.setTextColor(0xFFE05555);
+            view.setTextIsSelectable(true);
+            page.addView(view);
+        }
+        if (tree.unfinished()) {
+            page.addView(text("The installation was interrupted. It continues where it stopped."));
+            Button resume = new Button(this);
+            resume.setText("Resume");
+            resume.setAllCaps(false);
+            resume.setEnabled(!busy);
+            resume.setOnClickListener(v -> work("Configuring Debian…", () -> {
+                Root.run(this, "resume", tree.name);
+                return null;
+            }));
+            LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(WRAP, WRAP);
+            place.leftMargin = dp(16);
+            page.addView(resume, place);
+        } else if (tree.old()) {
+            page.addView(text("Upgrade the launcher from the menu to send commands."
+                    + (tree.state.equals("old-on") ? " DCAU 0.1 started this tree and cannot stop it. "
+                    + "Restart the phone to turn it off." : "")));
+        } else if (tree.state.equals("unknown")) {
+            page.addView(text("This directory has a rootfs but no launcher that the app knows. "
+                    + "It can only be managed by hand."));
+        } else {
+            page.addView(text("The tree is starting, stopping or being installed."));
+        }
+        return page;
+    }
+
+    private TextView text(String text) {
+        TextView view = Views.label(this, text, 15);
+        view.setPadding(dp(20), dp(12), dp(20), dp(12));
+        return view;
+    }
+
+    private View commandPage(Tree tree) {
+        input = new EditText(this);
+        input.setTypeface(Typeface.MONOSPACE);
+        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setImeOptions(EditorInfo.IME_ACTION_SEND | EditorInfo.IME_FLAG_NO_FULLSCREEN);
+        input.setHint("Command");
+        input.setOnEditorActionListener((view, action, event) -> {
+            if (event == null || event.getAction() == android.view.KeyEvent.ACTION_DOWN) send(tree.name);
+            return true;
+        });
+        send = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        send.setText("Send");
+        send.setAllCaps(false);
+        send.setOnClickListener(v -> send(tree.name));
+        console = new Console(this, tree.name, this, command -> {
+            input.setText(command);
+            input.setSelection(command.length());
+        });
+        LinearLayout line = new LinearLayout(this);
+        line.setPadding(dp(12), 0, dp(4), dp(4));
+        line.addView(input, new LinearLayout.LayoutParams(0, WRAP, 1));
+        line.addView(send, new LinearLayout.LayoutParams(WRAP, WRAP));
+        LinearLayout page = Views.column(this);
+        page.addView(console.view, new LinearLayout.LayoutParams(MATCH, 0, 1));
+        page.addView(line);
+        return page;
+    }
+
+    private void send(String name) {
+        Tree tree = current();
+        String command = input.getText().toString().trim();
+        if (tree == null || command.isEmpty() || !send.isEnabled()) return;
+        String android = (tree.on() ? tree.android : useAndroid(tree)) ? "yes" : "no";
+        EditText field = input;
+        Button button = send;
+        button.setEnabled(false);
+        new Thread(() -> {
+            String failure = null;
+            try {
+                Root.run(this, "send", name, android, command);
+            } catch (IOException e) {
+                failure = describe(e);
+            }
+            String failed = failure;
+            runOnUiThread(() -> {
+                button.setEnabled(!busy);
+                if (failed != null) {
+                    alert(failed);
+                } else {
+                    field.setText("");
+                }
+            });
+        }).start();
+    }
+
+    // Console.Listener
+
+    @Override
+    public void power(boolean on) {
+        Tree tree = current();
+        if (tree == null || tree.on() == on || !tree.on() && !tree.off()) return;
+        tree.state = on ? "on" : "off";
+        // Sending a command turns a tree on with this choice.
+        if (on) tree.android = useAndroid(tree);
+        draw();
+    }
+
+    @Override
+    public void stop(String session, String command) {
+        if (busy || console == null) return;
+        String name = console.tree;
+        confirm("Stop this command?", command, "Stop", () -> work("Stopping…", () -> {
+            Root.run(this, "stop", name, session);
+            return null;
         }));
     }
+
+    @Override
+    public void failed(String message) {
+        if (resumed && !busy) alert(Root.explain(message));
+    }
+
+    private void alert(String message) {
+        if (!isFinishing()) {
+            new AlertDialog.Builder(this).setMessage(message).setPositiveButton("OK", null).show();
+        }
+    }
+
+    // Info
 
     private boolean useAndroid(Tree tree) {
         return settings.getBoolean("android:" + tree.name, true);
     }
 
-    private void drawAccess(Tree tree) {
-        page.addView(section("Access"));
-        page.addView(faint("Tap a command to copy it."));
-        String launcher = tree.launcher();
-        if (tree.off() && !useAndroid(tree) || tree.on() && !tree.android) launcher += " --no-android";
-        if (!tree.user.isEmpty()) {
-            String login = "su -c '" + launcher + " runuser -l " + tree.user + "'";
-            access("Terminal on this phone", login);
-            access("From a computer", "adb shell -t \"" + login + "\"");
+    /** A tree that is on is read again, because sshd may have started since. */
+    private void treeInfo(Tree tree) {
+        if (!tree.on()) {
+            showTree(tree);
+            return;
         }
-        access("As root", "su -c '" + launcher + "'");
-        if (!tree.on()) return;
+        work("Reading the tree…", () -> null, () -> {
+            Tree now = current();
+            if (now != null) showTree(now);
+        });
+    }
+
+    private void showTree(Tree tree) {
+        LinearLayout rows = Views.column(this);
+        detail(rows, "su", listing.su);
+        if (!tree.state.equals("unknown")) detail(rows, "Launcher", tree.launcher());
+        detail(rows, "Rootfs", tree.path() + "/rootfs");
+        if (!tree.state.equals("unknown") && !tree.unfinished()) {
+            String launcher = tree.launcher();
+            if (tree.off() && !useAndroid(tree) || tree.on() && !tree.android) launcher += " --no-android";
+            detail(rows, "Shell", "su -c '" + launcher
+                    + (tree.user.isEmpty() ? "" : " runuser -l " + tree.user) + "'");
+        }
+        for (String command : ssh(tree)) detail(rows, "SSH", command);
+        String versions = "Debian " + tree.debian;
+        if (!tree.version.isEmpty()) {
+            versions += ", DCAU " + tree.version + " (" + tree.revision + ")";
+        }
+        detail(rows, "Version", versions);
+        info(tree.name, rows);
+    }
+
+    private Set<String> ssh(Tree tree) {
         Set<String> commands = new LinkedHashSet<>();
         String user = tree.user.isEmpty() ? "root" : tree.user;
         for (String socket : tree.ssh) {
             int split = socket.lastIndexOf(':');
             if (split < 0) continue;
             String host = socket.substring(0, split);
-            String port = socket.substring(split + 1);
+            String start = "ssh -p " + socket.substring(split + 1) + " " + user + "@";
             if (host.equals("0.0.0.0") || host.equals("::") || host.equals("[::]") || host.equals("*")) {
-                for (String address : listing.addresses) {
-                    commands.add("ssh -p " + port + " " + user + "@" + address);
-                }
+                for (String address : listing.addresses) commands.add(start + address);
             } else {
-                commands.add("ssh -p " + port + " " + user + "@" + host);
+                commands.add(start + host);
             }
         }
-        for (String command : commands) access("SSH", command);
+        return commands;
     }
 
-    private void access(String name, String command) {
-        LinearLayout row = row(() -> {
+    private void detail(LinearLayout rows, String name, String value) {
+        LinearLayout row = Views.row(this, () -> {
             getSystemService(ClipboardManager.class)
-                    .setPrimaryClip(ClipData.newPlainText(name, command));
+                    .setPrimaryClip(ClipData.newPlainText(name, value));
             // Android 13 and newer confirm the copy themselves.
             if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show();
         });
-        row.addView(faint(name));
-        row.addView(code(command));
-        page.addView(row);
+        row.addView(Views.faint(this, name));
+        row.addView(Views.code(this, value));
+        rows.addView(row);
     }
 
-    private void drawMaintenance(Tree tree) {
-        page.addView(section("Maintenance"));
-        boolean current = tree.version.equals(ownVersion) && tree.revision.equals(ownRevision);
-        if (tree.old() || !current) {
-            page.addView(button("Install launcher " + ownVersion + " (" + ownRevision + ")",
-                    () -> confirm("Replace the launcher of " + tree.name + "?",
-                            "Debian and all files in the tree are kept, and so is the current launcher. "
-                                    + "Programs that are running continue.",
-                            "Replace", () -> upgrade(tree))));
-        }
-        if (tree.state.equals("old-on")) return;
-        page.addView(button("Back up", () -> {
-            if (tree.on()) {
-                confirm("Turn off " + tree.name + " and back it up?",
-                        "Everything running in this tree is stopped first.",
-                        "Turn off and back up", () -> backup(tree));
-            } else {
-                backup(tree);
-            }
-        }));
-        if (!tree.old()) {
-            page.addView(button("Configure again", () -> work("Configuring…", () -> {
-                Root.run(this, "configure", tree.name);
-                return "Configured " + tree.name;
-            })));
-        }
-        page.addView(button("Delete", () -> confirmDelete(tree)));
+    private void info(String title, LinearLayout rows) {
+        TextView hint = Views.faint(this, "Tap a line to copy it.");
+        hint.setPadding(dp(20), dp(8), dp(20), 0);
+        rows.addView(hint);
+        new AlertDialog.Builder(this).setTitle(title).setView(scroll(rows))
+                .setPositiveButton("Close", null).show();
     }
 
     // Actions
@@ -432,8 +587,8 @@ public class MainActivity extends Activity {
         for (int i = 2; listing.find(free) != null; i++) free = "debian" + i;
         name.setText(free);
         name.setSelection(free.length());
-        LinearLayout box = column();
-        box.setPadding(dp(20), dp(8), dp(20), 0);
+        LinearLayout box = Views.column(this);
+        box.setPadding(Views.dp(this, 20), Views.dp(this, 8), Views.dp(this, 20), 0);
         box.addView(name);
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Install a new tree")
@@ -492,7 +647,7 @@ public class MainActivity extends Activity {
             } finally {
                 archive.delete();
             }
-            settings.edit().remove("command:" + name).remove("android:" + name).apply();
+            settings.edit().remove("android:" + name).apply();
             return "Installed " + name;
         });
     }
@@ -551,90 +706,20 @@ public class MainActivity extends Activity {
                 (tree.on() ? "Everything running in this tree is stopped. " : "")
                         + "All its files, including the home directories, are erased. "
                         + "This cannot be undone.",
-                "Delete", () -> work("Deleting…", () -> {
+                "Delete", () -> {
+                    if (console != null) console.stop();
+                    work("Deleting…", () -> {
                     if (tree.on()) Root.run(this, "stop", tree.name);
                     Root.run(this, "delete", tree.name);
-                    settings.edit().remove("command:" + tree.name)
-                            .remove("android:" + tree.name).apply();
+                    settings.edit().remove("android:" + tree.name).apply();
                     return "Deleted " + tree.name;
-                }));
+                    });
+                });
     }
 
     private void confirm(String title, String message, String action, Runnable run) {
         new AlertDialog.Builder(this).setTitle(title).setMessage(message)
                 .setPositiveButton(action, (dialog, which) -> run.run())
                 .setNegativeButton("Cancel", null).show();
-    }
-
-    // Views
-
-    private int dp(int value) {
-        return (int) TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics());
-    }
-
-    private LinearLayout column() {
-        LinearLayout view = new LinearLayout(this);
-        view.setOrientation(LinearLayout.VERTICAL);
-        return view;
-    }
-
-    private LinearLayout row(Runnable click) {
-        LinearLayout view = column();
-        view.setPadding(dp(4), dp(10), dp(4), dp(10));
-        TypedArray style = obtainStyledAttributes(new int[] {android.R.attr.selectableItemBackground});
-        view.setBackground(style.getDrawable(0));
-        style.recycle();
-        view.setOnClickListener(v -> click.run());
-        return view;
-    }
-
-    private TextView label(String text, int size) {
-        TextView view = new TextView(this);
-        view.setText(text);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
-        TypedArray style = obtainStyledAttributes(new int[] {android.R.attr.textColorPrimary});
-        view.setTextColor(style.getColorStateList(0));
-        style.recycle();
-        return view;
-    }
-
-    private TextView faint(String text) {
-        TextView view = label(text, 14);
-        view.setAlpha(0.7f);
-        return view;
-    }
-
-    private TextView note(String text) {
-        TextView view = label(text, 15);
-        view.setPadding(0, dp(16), 0, dp(8));
-        return view;
-    }
-
-    private TextView title(String text) {
-        TextView view = label(text, 26);
-        view.setTypeface(Typeface.DEFAULT_BOLD);
-        return view;
-    }
-
-    private TextView section(String text) {
-        TextView view = label(text, 18);
-        view.setTypeface(Typeface.DEFAULT_BOLD);
-        view.setPadding(0, dp(24), 0, dp(4));
-        return view;
-    }
-
-    private TextView code(String text) {
-        TextView view = label(text, 14);
-        view.setTypeface(Typeface.MONOSPACE);
-        return view;
-    }
-
-    private Button button(String text, Runnable click) {
-        Button view = new Button(this);
-        view.setText(text);
-        view.setAllCaps(false);
-        view.setOnClickListener(v -> click.run());
-        return view;
     }
 }

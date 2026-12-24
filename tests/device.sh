@@ -15,15 +15,22 @@ echo junk >junk
 ok "a bad archive leaves nothing" '! do_ install $b junk 2>/dev/null && [ ! -e $D/$b ]'
 ok "bad names are refused" '! do_ install ../x "$payload" 2>/dev/null && ! do_ delete .. 2>/dev/null && ! do_ delete "" 2>/dev/null && ! do_ delete . 2>/dev/null && ! do_ delete "a b" 2>/dev/null'
 ok "a missing tree is refused" '! do_ delete dcau-test-none 2>/dev/null'
-ok "run in the background" 'do_ run $a no "$line" && [ "$(field $a STATE)$(field $a ANDROID)" = onno ]'
+ok "send a command" 'id=$(do_ send $a no "$line") && [ "$(field $a STATE)$(field $a ANDROID)" = onno ]'
 ok "sessions are listed" 'do_ list | grep -q "^SESSION=[0-9.]*	1	sleep 8101"'
-ok "a failing command is reported" '! do_ run $a yes "echo broken; exit 3" 2>err && grep -q broken err'
+# Input that stays open for a while, then ends.
+watch() { sleep "$1" | sh "$script" watch $a; }
+ok "output and exit status" 'do_ send $a no "echo broken >&2; exit 3" >/dev/null; watch 2 >out; grep -q "^broken$" out && grep -q "^state [0-9]* 3$" out && grep -q "^it.s$" out && grep -q "^state [0-9]* running$" out && [ "$(head -n 1 out)" = on ]'
+ok "output arrives while watching" '(sleep 1; do_ send $a no "printf one; sleep 1; printf two; exit 4" >/dev/null) & watch 4 >out; wait; grep -Eq "^one(state|output) " out && grep -Eq "^two(state|output) " out && grep -Eq "state [0-9]+ 4$" out'
+ok "a daemon outlives its command" 'do_ send $a no "sleep 8102 >/dev/null 2>&1 & exit 0" >id; watch 2 | grep -q "^state [0-9]* daemon 0$" && do_ stop $a $(cat id) && [ "$(field $a STATE)" = on ]'
+ok "long output is cut" 'do_ send $a no "head -c 3000000 /dev/zero | tr \\\\0 x" >/dev/null; sleep 2; watch 1 >out; [ $(stat -c %s out) -lt 80000 ]'
+ok "clear keeps what runs" 'do_ clear $a && [ "$(ls $D/$a/commands | wc -l)" = 1 ]'
 ok "no delete or backup while on" '! do_ delete $a 2>/dev/null && ! do_ backup $a >/dev/null 2>&1 && [ -d $D/$a/rootfs/usr ]'
-ok "stop" 'do_ stop $a && [ "$(field $a STATE)" = off ]'
+ok "stop" 'do_ stop $a $id && [ "$(field $a STATE)" = off ]'
 echo mine >$D/$a/rootfs/home/user/note; chown 2000:2000 $D/$a/rootfs/home/user/note
 ok "backup" 'do_ backup $a >backup.tar.gz'
 ok "restore under another name" 'do_ install $b "$PWD/backup.tar.gz" && [ "$(field $b STATE)" = off ]'
 ok "the copy is complete" '(cd $D/$a/rootfs && find . -path ./dev -prune -o -exec stat -c "%a %u:%g %F %N" {} + | sort) >1; (cd $D/$b/rootfs && find . -path ./dev -prune -o -exec stat -c "%a %u:%g %F %N" {} + | sort) >2; cmp 1 2'
+ok "commands are not backed up" '[ -d $D/$a/commands ] && [ ! -e $D/$b/commands ]'
 ok "the copy works" '[ "$($D/$b/launch runuser -l user -c "cat note" </dev/null)" = mine ]'
 ok "upgrade" 'do_ upgrade $D/$b "$launch" $(sha256sum <"$launch" | cut -d" " -f1) >/dev/null && [ -e $D/$b/launch.old ]'
 ok "a damaged launcher is refused" '! do_ upgrade $D/$b junk $(sha256sum <"$launch" | cut -d" " -f1) 2>/dev/null && [ ! -e $D/$b/launch.new ] && [ "$(field $b STATE)" = off ]'
@@ -35,6 +42,6 @@ mkdir $D/$a/rootfs/provision; touch $D/$a/rootfs/provision/new
 ok "resume" '[ "$(field $a STATE)" = new ] && do_ resume $a >/dev/null && [ "$(field $a STATE)" = off ]'
 do_ delete $a
 ok "other trees are untouched" '[ "$(ls "$D")" = "$others" ]'
-rm -f junk err 1 2 backup.tar.gz
+rm -f junk out id 1 2 backup.tar.gz
 [ $fail = 0 ] && echo device-verified
 exit $fail

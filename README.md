@@ -52,20 +52,26 @@ root prompt: open **Superuser > Grant Superuser** and enable DCAU. Older
 versions ask when the app first runs `su`.
 
 The app lists every tree in `/data/local/chroot` and whether it is on.
-**Install a new tree** asks for a name and installs the payload or a backup
-stored on the phone. Tap a tree to manage it:
+**Install a new tree** in the menu asks for a name and installs the payload
+or a backup stored on the phone.
 
-- **Sessions** shows what runs in the tree. Stop one session, or turn the
-  whole tree off.
-- **Run in the background** starts a command as root, such as
-  `service ssh start` once `openssh-server` is installed. It keeps running
-  when the app closes. The app remembers the command for each tree.
-- **Access** has the commands that open a shell in the tree, and its SSH
-  address while `sshd` runs. Tap one to copy it.
-- **Install launcher** upgrades a tree made by another version of DCAU.
+Tap a tree to send it commands. Each one runs as root in its own shell, so
+`cd` does not carry over to the next. The output appears as it is written,
+and commands keep running when the app closes. Tap an earlier command to
+edit it, or the line under a running one to stop it. Commands get no input;
+use a terminal or SSH for interactive programs. The other actions are in the
+menu:
+
+- **Info** has the paths of `su`, the launcher and the rootfs, a command that
+  opens a shell, and the SSH address while `sshd` runs. Tap one to copy it.
+- **Turn off** stops everything in the tree.
+- **Clear output** forgets the commands that have ended.
+- **Android inside** can be changed while the tree is off. Without it, the
+  app starts the tree with `--no-android`.
+- **Upgrade launcher** appears for a tree made by another version of DCAU.
+- **Configure again** runs `launch --configure`.
 - **Back up** writes `Download/NAME-YYYYMMDD-HHMMSS.tar.gz`. The tree must
   be off, and the app offers to turn it off.
-- **Configure again** runs `launch --configure`.
 - **Delete** erases the tree with all its files.
 
 A tree started by DCAU 0.1 cannot be turned off from the app. Upgrade its

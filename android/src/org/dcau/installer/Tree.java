@@ -8,15 +8,10 @@ import java.util.List;
 final class Tree {
     static final String PARENT = "/data/local/chroot/";
 
-    static final class Session {
-        String id;
-        String processes;
-        String command;
-    }
-
     static final class Listing {
         final List<Tree> trees = new ArrayList<>();
         final List<String> addresses = new ArrayList<>();
+        String su = "";
 
         Tree find(String name) {
             for (Tree tree : trees) if (tree.name.equals(name)) return tree;
@@ -31,7 +26,6 @@ final class Tree {
     String revision = "";
     String user = "";
     boolean android;
-    final List<Session> sessions = new ArrayList<>();
     final List<String> ssh = new ArrayList<>();
 
     private Tree(String name) {
@@ -66,7 +60,7 @@ final class Tree {
     String stateText() {
         switch (state) {
             case "on":
-                return sessions.size() == 1 ? "On · 1 session" : "On · " + sessions.size() + " sessions";
+                return "On";
             case "off":
                 return "Off";
             case "busy":
@@ -95,7 +89,9 @@ final class Tree {
             if (split < 0) continue;
             String value = line.substring(split + 1);
             String key = line.substring(0, split);
-            if (key.equals("ADDRESS")) {
+            if (key.equals("SU")) {
+                listing.su = value;
+            } else if (key.equals("ADDRESS")) {
                 listing.addresses.add(value);
             } else if (key.equals("TREE")) {
                 tree = new Tree(value);
@@ -130,15 +126,6 @@ final class Tree {
                 break;
             case "SSH":
                 ssh.add(value);
-                break;
-            case "SESSION":
-                String[] fields = value.split("\t", 3);
-                if (fields.length < 3) break;
-                Session session = new Session();
-                session.id = fields[0];
-                session.processes = fields[1];
-                session.command = fields[2];
-                sessions.add(session);
                 break;
             default:
                 break;
