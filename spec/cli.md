@@ -8,11 +8,16 @@ select the Debian tree.
 | Invocation | Behavior |
 | --- | --- |
 | `./launch --help` | Print usage and exit before inspecting the payload or creating mounts. |
+| `./launch --version` | Print the version and revision as `payload.info` fields. |
+| `./launch --list` | List [sessions](lifecycle.md#sessions) with their ID, process count and first command. |
+| `./launch --stop ID` | Stop every process of one session. The ID is required. |
+| `./launch --configure` | Check and repair [DCAU's settings](image.md#configuration) in Debian. |
 | `./launch` | Run Debian's `/bin/sh` as root. |
 | `./launch COMMAND [ARG...]` | Execute a program directly, preserving empty arguments and argument boundaries. |
+| `./launch --no-android [COMMAND [ARG...]]` | Do the same [without Android](tree-layout.md#without-android). |
 | `./launch runuser -l user` | Ask Debian to start a login shell for [user](users.md#accounts). |
 
-For every invocation except help, [first-use provisioning](image.md#payload-and-first-use)
+Options must come first. For every invocation that builds a tree, [first-use provisioning](image.md#payload-and-first-use)
 takes precedence over the requested program. The installer exits after
 setup. The next invocation removes the completed provisioning area and
 executes its own command.
@@ -33,6 +38,7 @@ terminal, DCAU tries `TIOCSCTTY`. Failure produces a warning and execution
 continues. A terminal is optional.
 
 The launcher uses `execvp` without a supervisor or a new session.
+It joins a new [cgroup](lifecycle.md#sessions) first.
 On success the program keeps the launcher's PID and inherits open
 descriptors according to their close-on-exec flags. Its exit status
 or signal termination goes directly to the caller. Provisioning redirects

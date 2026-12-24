@@ -5,7 +5,7 @@
 At [handoff](../runtime/enter.c), DCAU clears the Android environment,
 sets `PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`
 and preserves `TERM` if set. Debian controls login variables such as
-`HOME` and `USER`. [dcau-configure](../image/configure) sets the login
+`HOME` and `USER`. [Configuration](image.md#configuration) sets the login
 locale to `C.UTF-8`.
 
 ## Selected Android commands
@@ -23,7 +23,7 @@ name while keeping Android directories out of the Debian search path.
 
 ### Execution
 
-On each normal start [android.c](../runtime/android.c) writes the Bash
+On each start with Android [android.c](../runtime/android.c) writes the Bash
 wrapper and `/.android/env` on the [root tmpfs](tree-layout.md#root-tmpfs-budget).
 The launcher reads `PATH` from `/proc/1/environ` and collects exports from
 `/init.environ.rc` and `/data/system/environ/classpath`. Startup requires
@@ -43,20 +43,23 @@ the relay consuming subsequent lines.
 
 ## Encryption keys
 
-Android uses the session keyring for encrypted storage. Creating a new
-keyring at login can break file creation. The configurator disables
-`pam_keyinit` in Debian PAM files. Rerun `sudo dcau-configure` after
-installing packages that provide new PAM files.
+Android can keep the keys for encrypted storage in the session keyring.
+A login that joins a new keyring could then read cached files but not
+create any. The seccomp filter refuses `KEYCTL_JOIN_SESSION_KEYRING` with
+`EPERM`. Debian's PAM files call it through the optional `pam_keyinit`
+and need no changes. Phones with fscrypt v2 policies keep these keys in
+the filesystem and do not depend on the filter.
 
 ## Out-of-memory score
 
-The launcher inherits the caller's `oom_score_adj`. A protected Android
-root shell can also protect memory-intensive Debian processes.
+Magisk's `su` passes on an `oom_score_adj` of -1000, which would protect
+memory-intensive Debian processes at the expense of Android apps. The
+launcher resets it to 0.
 
 ## Mount syscalls
 
 DCAU installs a seccomp filter before entering either root. It returns
 `ENOSYS` for `fsopen` and `fsmount` to avoid a Samsung kernel hang. The
 filter requires `CAP_SYS_ADMIN` and leaves setuid available for `sudo`.
-[Provisioning](../image/provision.sh) also sets `LIBMOUNT_FORCE_MOUNT2`
+The [tree build](../image/finish.sh) also sets `LIBMOUNT_FORCE_MOUNT2`
 to request the legacy mount interface.

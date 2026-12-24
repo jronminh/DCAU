@@ -34,9 +34,9 @@ device push "$launch" "$tmp"
 
 { echo "dest=$dest tmp=$tmp hash=$hash"; cat <<'EOF'; } | device shell -T "su -c sh"
 set -eu
-die() { rm -f "$tmp"; echo "upgrade: $*" >&2; exit 1; }
+die() { rm -f "$tmp" launch.new; echo "upgrade: $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "root access denied"
-cd "$dest" || die "no installation in $dest"
+cd "$dest" 2>/dev/null || die "no installation in $dest"
 [ -d rootfs/usr ] && { [ -x launch ] || [ -x dcau ]; } || die "no installation in $dest"
 if [ -n "$(ls -A rootfs/provision 2>/dev/null)" ] && [ ! -f rootfs/provision/complete ]; then
     die "finish the installation first"
@@ -44,7 +44,7 @@ fi
 echo "$hash  $tmp" | sha256sum -c - >/dev/null || die "damaged transfer"
 cp "$tmp" launch.new && rm "$tmp"
 chmod 0755 launch.new
-version=$(./launch.new --version) || die "the new launcher does not run"
+version=$(./launch.new --version 2>/dev/null) || die "the new launcher does not run"
 
 # Running sessions keep their mounts. Only new ones use the new launcher.
 # DCAU 0.1 named its launcher dcau. It stays beside launch for going back.

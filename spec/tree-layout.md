@@ -5,7 +5,7 @@ DCAU mounts stay inside the namespace. Changes to shared files and kernel
 state can affect Android and survive the last process exiting.
 
 [First use](image.md#payload-and-first-use) binds `rootfs/` directly with
-`dev,suid` and mounts a temporary `/dev`. The rest of this page describes
+`dev,suid` and mounts a temporary `/dev` and `/proc`. The rest of this page describes
 [normal assembly](../runtime/layout.c).
 
 ## Placement
@@ -31,6 +31,24 @@ top-level directories and symlinks. The base layout omits Android's
 A read-only parent leaves child mounts unchanged. For recursive read-only
 binds, [mount.c](../runtime/mount.c) reads `/proc/self/mountinfo` and
 remounts each writable descendant separately.
+
+## Without Android
+
+[layout.c](../runtime/layout.c) builds the base from kernel interfaces and
+Debian. [android.c](../runtime/android.c) adds everything a session takes
+from Android. `--no-android` skips that second part.
+
+- The partitions `/system`, `/vendor`, `/apex`, `/linkerconfig`,
+  `/product`, `/system_ext` and `/odm`.
+- `/.android` with the command wrapper. The links in `/usr/local/bin`
+  remain but lead nowhere.
+- `/dev/binderfs`, `/storage`, `/sdcard` and the bind on `/mnt/shared`.
+
+The choice applies to one session. Both kinds can run together on one
+tree. `/dev`, `/sys` and the kernel mounts below stay, as do the entries
+of `mount.fstab`. Older phones without binderfs keep their Binder nodes in
+`/dev`. This option reduces clutter and accidents. It is no security
+boundary.
 
 ## Root tmpfs budget
 

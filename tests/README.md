@@ -18,8 +18,7 @@ adb shell -T "su -c 'cd $tree && exec ./launch /bin/sh -es'" < tests/fresh.sh
 
 Expect exit 0 and `verify-done`. [fresh.sh](fresh.sh) runs inside Debian.
 It checks mount permissions, shared storage, the Android bridge, seccomp,
-package state, SSH defaults and sudo. A password prompt and a failed
-passwordless sudo attempt are expected.
+package state, unmodified PAM files and the settings for SSH and sudo.
 
 ## Optional mounts
 
@@ -34,6 +33,34 @@ adb shell -T "su -c 'cd $tree && exec /system/bin/sh -s'" < tests/fstab.sh
 Expect exit 0 and `fstab-verified`. The test checks file and directory
 binds, recursive APEX mounts and write restrictions. It prints expected
 line 2 errors for invalid entries and checks that no workload ran.
+
+## Sessions and Android
+
+Run these in the Android root shell from the same installation.
+
+- [cgroup.sh](cgroup.sh) checks `--list` and `--stop`, including daemons,
+  processes that ignore signals and sessions that keep forking. It takes
+  about 30 seconds and **stops every running session**. Expect
+  `cgroup-verified`.
+- [android.sh](android.sh) compares sessions with and without Android. It
+  downloads package lists. Expect `android-verified`.
+
+## Interrupted installation
+
+[provision.sh](provision.sh) builds a tiny tree with a fake installer in a
+new directory, interrupts it and removes the directory at the end.
+
+```sh
+sh provision.sh /path/to/launch /data/local/chroot/debian/rootfs /data/local/chroot/provtest
+```
+
+Expect `provision-verified`.
+
+## Upgrade from 0.1
+
+Run [upgrade.sh](upgrade.sh) with the new launcher inside a disposable
+**copy** of a 0.1 installation. It lists every file that changes and
+expects `upgrade-verified`.
 
 ## Launcher timings
 

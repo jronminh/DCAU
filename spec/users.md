@@ -2,7 +2,7 @@
 
 ## Identity and groups
 
-[dcau-configure](../image/configure) assigns `user` UID and primary GID
+[Configuration](image.md#configuration) assigns `user` UID and primary GID
 2000, home `/home/user` and shell `/bin/bash`. Binder sees Android's shell
 UID even for processes started over SSH. SELinux and device permissions
 still apply. The account has the following supplementary groups before
@@ -27,17 +27,19 @@ writes allowed there affect real files on the phone.
 
 `./launch` starts a root shell. Use `./launch runuser -l user` for a Debian
 login. The root password is locked and SSH refuses root login. The
-`user` account can run any command with sudo using its own password.
+`user` account can run any command with sudo using its own password. sudo
+is not installed by default, but its rule is in `/etc/sudoers.d/dcau-user`.
 
 First installation sets the password for `user` to `debian`. **Run
-`passwd` as `user` before starting [SSH](services.md#ssh).** Normal
-maintenance with `sudo dcau-configure` preserves the changed password.
+`passwd` as `user` before installing sudo or [SSH](services.md#ssh).**
+Later configuration runs preserve the changed password.
 
 ## UIDs
 
 Debian's usual first UID, 1000, identifies Android's system account.
 DCAU sets the default range for additional regular UIDs and GIDs to
-8000-8999 in `/etc/login.defs` and `/etc/adduser.conf`. Configuration
+8000-8999 in `/etc/login.defs`, and in `/etc/adduser.conf` if `adduser` is
+installed. Configuration
 rejects conflicting mappings for `user` and the managed groups.
 
 ## Network group

@@ -15,7 +15,7 @@ services may overwrite them.
 
 ## SSH
 
-[OpenSSH](services.md#ssh) is disabled by default. The installed configuration
+[OpenSSH](services.md#ssh) is not installed. The configuration prepared for it
 uses TCP port 2222 and accepts only `user` with a password or public key.
 Root login and keyboard-interactive authentication are disabled.
 
@@ -26,13 +26,14 @@ apps may be able to write files in shared storage.
 The configuration does not restrict listening to loopback. Treat the
 port as potentially reachable on Wi-Fi and mobile networks. Change the
 [initial password](users.md#accounts) before starting SSH. Anyone who
-knows that password and can reach the service can gain root through sudo.
+knows that password and can reach the service can gain root if sudo is
+installed.
 
 ## DNS
 
 On first install, seed Debian's `/etc/resolv.conf` with `1.1.1.1` and
 `8.8.8.8`, in that order. The owner can edit it directly. Preserve edits
-across tree restarts and subsequent runs of `dcau-configure`.
+across tree restarts and later configuration runs.
 
 DCAU neither copies nor monitors Android's DNS settings. Sharing the
 network namespace does not make glibc follow Android's Private DNS or

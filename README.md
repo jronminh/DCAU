@@ -7,24 +7,34 @@ use Android commands such as `am`, `pm` and `dumpsys`.
 
 ## Requirements
 
-- **Phone** ? Android arm64 with root access through `su`. The root shell
+- **Phone:** Android arm64 with root access through `su`. The root shell
   must be able to create mount namespaces, mount filesystems, enter a
   chroot and install a seccomp filter.
-- **Build host** ? x86-64 Debian or Debian on WSL, root access, internet
-  access, Linux Android NDK r27c and ADB (`adb` or `adb.exe`).
+- **Launcher build:** any host with the Android NDK r27c for Linux.
+- **Tree build:** an arm64 Debian or Ubuntu host with root and internet access.
+- **Install from a computer:** ADB (`adb` or `adb.exe`).
 
-DCAU was tested on the LG G8 (Android 14) and Samsung Galaxy S21 FE
-(Android 15). The launcher builds the tree without BusyBox or a shell.
+DCAU was tested on the LG G8 (Android 14). Version 0.1 also ran on the
+Samsung Galaxy S21 FE (Android 15).
 
 ## Build
 
-From the repository root on the host, build the Debian payload archive as
-root. Set `NDK` to the extracted NDK. Use an absolute output path in an
-existing directory. The example uses a Windows drive mounted in WSL.
+The [release workflow](.github/workflows/release.yml) builds both parts.
+To build them yourself, prepare the Debian tree on an arm64 host with
+`debootstrap` and `debian-archive-keyring` installed.
 
 ```sh
-NDK=/path/to/android-ndk-r27c OUT=/mnt/c/path/dcau.tar.gz sh package.sh
+sudo sh image/build.sh /absolute/path/tree.tar
 ```
+
+Then compile the launcher and join them. This step can run on another
+machine and needs no root.
+
+```sh
+NDK=/path/to/android-ndk-r27c TREE=/path/tree.tar OUT=/path/dcau.tar.gz sh package.sh
+```
+
+`NDK=... sh runtime/build.sh launch` compiles the launcher alone.
 
 ## Install
 
@@ -64,41 +74,69 @@ overwrite an existing installation.
 sh install/adb.sh /mnt/c/path/dcau.tar.gz /data/local/chroot/debian
 ```
 
-The installer transfers the archive, checks its SHA-256 and runs Debian's
-offline setup on the phone. On failure, inspect `rootfs/provision/install.log`
-if present and retry in a fresh directory. See [first use](spec/image.md#payload-and-first-use).
+The installer transfers the archive, checks its SHA-256 and configures
+Debian on the phone. This needs no network. If it is interrupted, run
+`./launch` in the installation directory to resume.
+See [first use](spec/image.md#payload-and-first-use).
+
+## Upgrade
+
+DCAU itself is one file, `launch`. Upgrading replaces it and keeps your
+Debian files, packages, password, DNS and SSH settings.
+
+```sh
+sh install/upgrade.sh /path/to/launch /data/local/chroot/debian
+```
+
+Take `launch` from a release or build it. The previous launcher stays
+beside it as `launch.old`, or as `dcau` after an upgrade from 0.1. Running
+sessions continue unchanged. If you start DCAU by path, change `dcau` to
+`launch` after upgrading from 0.1.
+See [upgrades](spec/image.md#upgrades) for going back.
 
 ## Use
 
 From an Android root shell after installation, choose a command or enter
-a shell. The first workload cleans up the installer automatically.
+a shell.
 
 ```sh
 cd /data/local/chroot/debian
 ./launch getprop ro.product.model
 ./launch runuser -l user           # Debian login
 ./launch                           # Debian root shell
+./launch --no-android              # Debian without Android's files and commands
+./launch --list                    # running sessions
+./launch --stop ID                 # stop one session and everything it started
 ```
 
 Files in Debian persist between commands. Each invocation gets a separate
-mount namespace. Shared storage appears at `/mnt/shared` when Android's
-FUSE mount is ready at launch.
+mount namespace and cgroup. Shared storage appears at `/mnt/shared` when
+Android's FUSE mount is ready at launch.
+
+The tree starts with 78 packages, including `apt`. Add what you need.
+
+```sh
+./launch apt-get update
+./launch apt-get install sudo ca-certificates
+```
 
 ## Configuration
 
-- **SSH** is disabled by default. The account `user` starts with password
-  `debian` and has sudo access. **Change it with `passwd` before enabling
-  [SSH](spec/services.md#ssh).** Root login over SSH is disabled.
+- **Password:** the account `user` starts with password `debian`.
+  **Change it with `passwd` before installing sudo or
+  [SSH](spec/services.md#ssh).** With sudo installed, `user` can run any
+  command as root.
 - For extra mounts, place [mount.fstab](spec/tree-layout.md#optional-mounts-in-mountfstab)
   beside `launch`. The default layout needs no configuration file.
-- Use `apt` for Debian updates. Run `sudo dcau-configure` after installing
-  packages that add PAM configuration files.
+- Use `apt` for Debian updates. Run `./launch --configure` after installing
+  `adduser`, so that new accounts avoid Android's UIDs.
 
 ## Limitations
 
 DCAU shares Android's kernel, process list and network. Root commands can
 affect the entire phone. Use only trusted archives and mount configurations.
 DCAU does not start at boot, supervise services or join existing sessions.
+Stopping a session relies on cgroups. A root process can leave its cgroup.
 
 ## Documentation
 

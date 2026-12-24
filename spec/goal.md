@@ -13,6 +13,7 @@ only when a program needs it.
 
 ## Scope
 
+- Keep DCAU in the launcher and leave the tree to Debian and its owner.
 - Use stock Debian packages. Provision accounts, services and package
   settings inside the [Debian image](image.md).
 - Give each invocation its own [mount layout](tree-layout.md) and hand

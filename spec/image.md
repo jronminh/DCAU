@@ -2,58 +2,80 @@
 
 ## Payload and first use
 
-[package.sh](../package.sh) builds the installation archive on an x86-64
-Debian host. It compiles the Android launcher with the Linux NDK for
-arm64 API 26 and runs [image/build.sh](../image/build.sh) to prepare
-Debian. The archive has three top-level entries.
+The installation archive has three top-level entries.
 
 | Entry | Purpose |
 | --- | --- |
 | `launch` | Native launcher, mode 0755 |
 | `payload.info` | Build metadata, mode 0644 |
-| `rootfs/` | Debian stage 1, cached packages and installer |
+| `rootfs/` | Configured Debian minbase tree |
 
 The [ADB installer](../install/adb.sh) checks the transferred archive
 against the host SHA-256, extracts it with numeric ownership and permissions
 preserved, then runs `./launch true`. For manual deployment, extract into a
 fresh [installation directory](location.md) as root and run the same command.
 
-[main.c](../runtime/main.c) selects the startup path using files under
-`rootfs/provision/`. The following cases are listed in priority order.
+[provision.c](../runtime/provision.c) selects the startup path using files
+under `rootfs/provision/`.
 
 | State | Action |
 | --- | --- |
-| `complete` is a regular file | Remove the provisioning area before mounting, then run the requested workload. |
-| `started` exists without completion | Stop and preserve diagnostics. |
-| Fresh provisioning directory | Create `started/`, record a UUID and run `/provision/install` instead of the requested command. |
-| Provisioning directory absent | Assemble the [normal runtime tree](tree-layout.md) and run the requested workload. |
+| Directory absent or empty | Run the requested workload. |
+| `complete` exists | Remove the directory, `complete` last, then run the workload. |
+| Another launcher holds the lock | Refuse to start. |
+| Any other content | Configure Debian instead of running the requested command. |
 
-Installation binds the writable Debian tree directly with `dev,suid` and
-uses a temporary tmpfs for `/dev`. It skips the normal Android mounts and
-optional configuration. [provision.sh](../image/provision.sh) completes
-debootstrap offline, cleans the package cache, adds update and security
-sources, applies initial settings and writes `/etc/machine-id` from the UUID.
-It creates `complete` last. If provisioning fails, inspect
-`rootfs/provision/install.log` and retry in a fresh directory.
+First use needs no network. It binds the Debian tree directly with
+`dev,suid`, mounts a temporary `/dev` and `/proc`, and runs the
+[configuration](#configuration) with `--first-install`. That run also sets
+the password, DNS, SSH settings and `/etc/machine-id`, then creates
+`complete`. An interrupted run starts again on the next invocation and
+keeps its UUID. The output is appended to `rootfs/provision/install.log`.
+
+If `rootfs/provision/install` exists, the launcher runs it in place of the
+configuration. The tests use this hook.
+
+## Configuration
+
+[configure.sh](../runtime/configure.sh) is compiled into the launcher and
+passed to Debian's `sh`. It runs on first use and on `./launch --configure`,
+never during a normal start. It manages accounts, UID ranges, Android
+command links, locale and `policy-rc.d`. Every step can run again. Later
+runs preserve the password, DNS and SSH settings.
+
+Run it after installing `adduser`, whose default UIDs belong to Android.
+
+## Upgrades
+
+[upgrade.sh](../install/upgrade.sh) replaces `launch` by rename, runs
+`./launch --configure` and updates `DCAU_VERSION` and `REVISION` in
+`payload.info`. If configuration fails, it restores the previous launcher.
+Settings that were already changed stay changed. It refuses a tree whose
+first use has not finished. Use `apt` to update Debian.
+
+To go back, rename `launch.old` to `launch`.
+
+For a tree from 0.1, the upgrade also removes `dcau-configure`, restores
+the PAM files, points the command links at `/.android` and copies
+`dcau.fstab` to `mount.fstab`. The old launcher, `dcau`, still starts
+Debian afterwards but without the Android commands.
 
 ## Build inputs
 
-To build the Debian tree alone, run `sh image/build.sh /absolute/path/rootfs`
-as root with a new destination on a Linux filesystem. The host runs
-`debootstrap --foreign` for Debian 13 (trixie) arm64 minbase with
-`ca-certificates`, `tzdata`, `sudo`, `runit` and `openssh-server`.
-It removes the copied host hostname and resolver settings.
+[build.sh](../image/build.sh) runs as root on an arm64 host. It bootstraps
+Debian 13 (trixie) minbase and runs [finish.sh](../image/finish.sh) inside
+the tree. That script configures the packages, adds the update and security
+sources, and removes package archives, apt lists, logs, manual pages,
+translations and documentation except copyright files. apt skips translated
+package descriptions through `/etc/apt/apt.conf.d/90languages`.
 
-`payload.info` records `NAME=dcau`, `DCAU_VERSION`
-from [VERSION](../VERSION), architecture, Debian version, codename,
-variant, UTC build date and source revision. Debian version and codename
-come from `rootfs/usr/lib/os-release`. Set `REVISION` to override the short
-Git HEAD revision, which defaults to `unknown` if unavailable. This file
-describes the original archive even after Debian upgrades.
+[package.sh](../package.sh) compiles the launcher with
+[runtime/build.sh](../runtime/build.sh) for arm64 API 26 and adds it to the
+tree archive. The [release workflow](../.github/workflows/release.yml) runs
+the two steps on arm64 and x86-64 machines.
 
-## Maintenance
-
-[dcau-configure](../image/configure) manages accounts, Android command
-links, PAM and system defaults. Only provisioning passes `--first-install`.
-Later runs preserve the user's password, DNS settings and SSH service link.
-Use Debian's package manager to update an existing installation.
+`payload.info` records `NAME=dcau`, `DCAU_VERSION` from
+[VERSION](../VERSION), source revision, architecture, Debian version,
+codename, variant and UTC build date. Set `REVISION` to override the short
+Git HEAD revision, which defaults to `unknown` if unavailable. The Debian
+fields describe the original archive even after Debian upgrades.

@@ -2,15 +2,32 @@
 
 ## One invocation
 
-Except for `--help`, the launcher resolves the [installation](location.md)
-and removes completed provisioning files before creating a mount namespace.
-It sets recursive slave propagation before adding any mounts. Android mount
-events can propagate in, while DCAU mounts stay inside the namespace.
+The launcher resolves the [installation](location.md), enters its own
+cgroup and creates a mount namespace. It sets recursive slave propagation
+before adding any mounts. Android mount events can propagate in, while
+DCAU mounts stay inside the namespace.
 
-[First use](image.md#payload-and-first-use) runs the offline installer.
-Later invocations build the [runtime layout](tree-layout.md) and replace
+[First use](image.md#payload-and-first-use) configures Debian. Later
+invocations build the [runtime layout](tree-layout.md) and replace
 the launcher with the [requested command](cli.md#execution-handoff).
 No resident launcher remains to manage the session.
+
+## Sessions
+
+[cgroup.c](../runtime/cgroup.c) creates `/sys/fs/cgroup/chroot/<id>` for
+each invocation. The ID is the launcher's PID, with a suffix if an older
+session still uses that number. Children stay in the group, including
+daemons that start a new session or outlive the command. Apps started
+through `am` belong to Android and stay outside.
+
+`--stop` sends SIGTERM, SIGHUP and SIGCONT, waits up to five seconds,
+then repeats SIGKILL until the group is empty. It covers groups created
+below the session. A session can stop itself. Each launcher removes the
+empty groups of finished sessions.
+
+The groups are owned by root, so `user` cannot move a process out. Root
+can. Without a cgroup2 mount the launcher prints a warning and starts
+the command outside any session.
 
 ## What persists
 
@@ -23,7 +40,7 @@ Changes to the underlying Debian files persist and are visible to other
 invocations using the same installation. Shared mounts expose live Android
 state. Ending the session does not undo writes through them.
 
-DCAU has no boot hook, session manager or stop command. Programs share
+DCAU has no boot hook or session manager. Programs share
 Android's process list. See [service management](services.md) before
 starting daemons inside Debian.
 
@@ -32,7 +49,8 @@ starting daemons inside Debian.
 Debian shares Android's kernel clock. Before building a normal runtime
 tree, DCAU reads `persist.sys.timezone`. If the zone names a file under
 Debian's `/usr/share/zoneinfo`, it updates `/etc/localtime` and
-`/etc/timezone`. An absent or invalid value leaves both unchanged.
+`/etc/timezone` when they differ. It replaces both files by rename, so
+sessions can start together. An absent or invalid value leaves both unchanged.
 
 ## Shared storage
 

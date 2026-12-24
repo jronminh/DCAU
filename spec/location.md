@@ -8,7 +8,8 @@ underscores and hyphens, without empty, `.` or `..` components.
 ```text
 /data/local/chroot/debian/
     launch           Native Android launcher
-    payload.info     Original build metadata
+    launch.old       Previous launcher after an upgrade
+    payload.info     Build metadata
     rootfs/          Persistent Debian files
     mount.fstab      Optional user-supplied mounts
     mnt/             Mount point created by the launcher
