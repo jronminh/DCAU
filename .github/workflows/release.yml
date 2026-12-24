@@ -31,7 +31,7 @@ jobs:
 
       - name: Build Debian tree
         run: |
-          sudo sh image/build.sh "$PWD/tree.tar"
+          sudo sh payload/tree.sh "$PWD/tree.tar"
           sudo chown "$(id -u)" tree.tar
 
       - name: Pass the tree on
@@ -91,7 +91,7 @@ jobs:
         run: |
           export REVISION="${GITHUB_SHA::7}"
           mkdir -p dist
-          TREE=/tmp/tree/tree.tar OUT="$PWD/dist/dcau.tar.gz" sh package.sh
+          TREE=/tmp/tree/tree.tar OUT="$PWD/dist/dcau.tar.gz" sh payload/package.sh
           # install/upgrade.sh needs only the launcher.
           tar -xzOf dist/dcau.tar.gz launch >dist/launch
           cd dist

@@ -2,7 +2,7 @@
 
 ## Identity and groups
 
-[Configuration](image.md#configuration) assigns `user` UID and primary GID
+[Configuration](payload.md#configuration) assigns `user` UID and primary GID
 2000, home `/home/user` and shell `/bin/bash`. Binder sees Android's shell
 UID even for processes started over SSH. SELinux and device permissions
 still apply. The account has the following supplementary groups before

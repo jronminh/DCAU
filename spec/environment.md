@@ -5,12 +5,12 @@
 At [handoff](../runtime/enter.c), DCAU clears the Android environment,
 sets `PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`
 and preserves `TERM` if set. Debian controls login variables such as
-`HOME` and `USER`. [Configuration](image.md#configuration) sets the login
+`HOME` and `USER`. [Configuration](payload.md#configuration) sets the login
 locale to `C.UTF-8`.
 
 ## Selected Android commands
 
-The Debian image provides twelve symlinks in `/usr/local/bin` pointing to
+The Debian tree provides twelve symlinks in `/usr/local/bin` pointing to
 `/run/android/run`. This lets shells and programs find these commands by
 name while keeping Android directories out of the Debian search path.
 
@@ -61,5 +61,5 @@ launcher resets it to 0.
 DCAU installs a seccomp filter before entering either root. It returns
 `ENOSYS` for `fsopen` and `fsmount` to avoid a Samsung kernel hang. The
 filter requires `CAP_SYS_ADMIN` and leaves setuid available for `sudo`.
-The [tree build](../image/finish.sh) also sets `LIBMOUNT_FORCE_MOUNT2`
+The [tree build](../payload/finish.sh) also sets `LIBMOUNT_FORCE_MOUNT2`
 to request the legacy mount interface.

@@ -43,9 +43,10 @@ import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /** Lists the trees in /data/local/chroot and sends commands to one of them. */
-public class MainActivity extends Activity implements Console.Listener {
+public class MainActivity extends Activity {
     private static final int REQUEST_ARCHIVE = 1;
     private static final int MATCH = LinearLayout.LayoutParams.MATCH_PARENT;
     private static final int WRAP = LinearLayout.LayoutParams.WRAP_CONTENT;
@@ -71,10 +72,10 @@ public class MainActivity extends Activity implements Console.Listener {
     private String ownVersion = "";
     private String ownRevision = "";
     private boolean busy;
-    private boolean resumed;
 
     /** The page of a tree that takes commands. */
     private Console console;
+    private final Consumer<Command> hears = this::changed;
     private View consolePage;
     private EditText input;
     private Button send;
@@ -118,6 +119,14 @@ public class MainActivity extends Activity implements Console.Listener {
         root.addView(content, new LinearLayout.LayoutParams(MATCH, 0, 1));
         root.addView(progress);
         setContentView(root);
+        Command.listener = hears;
+    }
+
+    @Override
+    protected void onDestroy() {
+        // Another instance may have taken over already.
+        if (Command.listener == hears) Command.listener = null;
+        super.onDestroy();
     }
 
     @Override
@@ -130,15 +139,7 @@ public class MainActivity extends Activity implements Console.Listener {
     @Override
     protected void onResume() {
         super.onResume();
-        resumed = true;
         refresh();
-    }
-
-    @Override
-    protected void onPause() {
-        resumed = false;
-        if (console != null) console.stop();
-        super.onPause();
     }
 
     @Override
@@ -185,7 +186,7 @@ public class MainActivity extends Activity implements Console.Listener {
                 failure = describe(e);
             }
             try {
-                result = Tree.parse(Root.run(this, "list"));
+                result = list();
             } catch (Exception e) {
                 if (failure == null) failure = describe(e);
             }
@@ -206,6 +207,14 @@ public class MainActivity extends Activity implements Console.Listener {
                 if (after != null && failed == null) after.run();
             });
         }).start();
+    }
+
+    private Tree.Listing list() throws IOException {
+        return Tree.parse(Root.run(Root.script(this, "manage/list")));
+    }
+
+    private Tree.Info info(String name) throws IOException {
+        return Tree.parseInfo(Root.run(Root.script(this, "manage/info", name)));
     }
 
     private void progress(String text) {
@@ -249,14 +258,11 @@ public class MainActivity extends Activity implements Console.Listener {
 
         boolean commands = tree != null && (tree.on() || tree.off());
         if (console != null && (!commands || !console.tree.equals(tree.name))) {
-            // The list is missing after an error. The page itself may stay.
-            console.stop();
             console = null;
         }
         View page;
         if (commands) {
             if (console == null) consolePage = commandPage(tree);
-            if (resumed && !busy) console.start();
             send.setEnabled(!busy);
             page = consolePage;
         } else {
@@ -284,11 +290,17 @@ public class MainActivity extends Activity implements Console.Listener {
         if (listing != null) item(menu, "Install a new tree", this::askName);
         item(menu, "Refresh", this::refresh);
         item(menu, "Info", () -> {
-            LinearLayout rows = Views.column(this);
-            detail(rows, "DCAU", ownVersion + " (" + ownRevision + ")");
-            if (listing != null) detail(rows, "su", listing.su);
-            detail(rows, "Trees", Tree.PARENT);
-            info("DCAU", rows);
+            String[] su = {""};
+            work("Reading…", () -> {
+                su[0] = Root.run("command -v su || :").trim();
+                return null;
+            }, () -> {
+                LinearLayout rows = Views.column(this);
+                detail(rows, "DCAU", ownVersion + " (" + ownRevision + ")");
+                detail(rows, "su", su[0]);
+                detail(rows, "Trees", Tree.PARENT);
+                info("DCAU", rows);
+            });
         });
     }
 
@@ -308,11 +320,10 @@ public class MainActivity extends Activity implements Console.Listener {
             });
         }
         item(menu, "Info", () -> treeInfo(tree));
-        boolean current = tree.version.equals(ownVersion) && tree.revision.equals(ownRevision);
-        if (tree.old() || ready && !current) {
+        if ((tree.old() || ready) && tree.olderThan(ownVersion)) {
             item(menu, "Upgrade", () -> confirm("Upgrade " + tree.name + "?",
-                    "This installs launcher " + ownVersion + " (" + ownRevision + "). Debian, your files "
-                            + "and settings are kept, and so is the current launcher. "
+                    "This brings it from DCAU " + tree.version + " to " + ownVersion + ". Debian, your "
+                            + "files and settings are kept, and so is the current launcher. "
                             + "Programs that are running continue.",
                     "Upgrade", () -> upgrade(tree)));
         }
@@ -329,9 +340,9 @@ public class MainActivity extends Activity implements Console.Listener {
     }
 
     private void launch(Tree tree) {
-        String android = useAndroid(tree) ? "yes" : "no";
+        String[] start = useAndroid(tree) ? new String[] {"--start"} : new String[] {"--no-android", "--start"};
         work("Launching…", () -> {
-            Root.run(this, "start", tree.name, android);
+            Root.run(Tree.launch(tree.name, start));
             return null;
         });
     }
@@ -339,29 +350,29 @@ public class MainActivity extends Activity implements Console.Listener {
     /** Asks only when something would be lost. */
     private void terminate(String name) {
         Runnable stop = () -> work("Terminating…", () -> {
-            Root.run(this, "stop", name);
+            stop(name);
             return null;
         });
-        work("Reading the tree…", () -> null, () -> {
+        Tree.Info[] info = new Tree.Info[1];
+        work("Reading the tree…", () -> {
+            info[0] = info(name);
+            return null;
+        }, () -> {
             Tree now = current();
             if (now == null || now.off()) return;
-            if (now.on() && now.workloads == 0) {
+            int workloads = info[0].workloads();
+            if (now.on() && workloads == 0) {
                 stop.run();
             } else {
                 confirm("Terminate " + name + "?",
-                        now.workloads > 1 ? now.workloads + " commands or daemons are stopped."
+                        workloads > 1 ? workloads + " commands or daemons are stopped."
                                 : "What runs in this tree is stopped.", "Terminate", stop);
             }
         });
     }
 
-    private void clear(Tree tree) {
-        console.stop();
-        input.setText("");
-        work("Clearing…", () -> {
-            Root.run(this, "clear", tree.name);
-            return null;
-        });
+    private static void stop(String name) throws IOException {
+        Root.run(Tree.launch(name, "--stop"));
     }
 
     private ScrollView scroll(View view) {
@@ -403,18 +414,7 @@ public class MainActivity extends Activity implements Console.Listener {
             page.addView(view);
         }
         if (tree.unfinished()) {
-            page.addView(text("The installation was interrupted. It continues where it stopped."));
-            Button resume = new Button(this);
-            resume.setText("Resume");
-            resume.setAllCaps(false);
-            resume.setEnabled(!busy);
-            resume.setOnClickListener(v -> work("Configuring Debian…", () -> {
-                Root.run(this, "resume", tree.name);
-                return null;
-            }));
-            LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(WRAP, WRAP);
-            place.leftMargin = dp(16);
-            page.addView(resume, place);
+            page.addView(text("The installation was interrupted. Delete this tree and install it again."));
         } else if (tree.old()) {
             page.addView(text("Upgrade this tree from the menu to launch it and send commands."
                     + (tree.state.equals("old-on") ? " The launcher that started it cannot stop it. "
@@ -449,10 +449,10 @@ public class MainActivity extends Activity implements Console.Listener {
         send.setText("Send");
         send.setAllCaps(false);
         send.setOnClickListener(v -> send(tree.name));
-        console = new Console(this, tree.name, this, command -> {
+        console = new Console(this, tree.name, command -> {
             input.setText(command);
             input.setSelection(command.length());
-        });
+        }, this::stop);
         LinearLayout line = new LinearLayout(this);
         line.setPadding(dp(12), 0, dp(4), dp(4));
         line.addView(input, new LinearLayout.LayoutParams(0, WRAP, 1));
@@ -465,60 +465,57 @@ public class MainActivity extends Activity implements Console.Listener {
 
     private void send(String name) {
         Tree tree = current();
-        String command = input.getText().toString().trim();
-        if (tree == null || command.isEmpty() || !send.isEnabled()) return;
-        if (command.equals("clear")) {
-            clear(tree);
+        String text = input.getText().toString().trim();
+        if (tree == null || text.isEmpty() || !send.isEnabled()) return;
+        input.setText("");
+        if (text.equals("clear")) {
+            Command.forget(name, 0);
+            console.fill();
             return;
         }
-        String android = (tree.on() ? tree.android : useAndroid(tree)) ? "yes" : "no";
-        EditText field = input;
-        Button button = send;
-        button.setEnabled(false);
+        // A tree that is on keeps the choice it was started with.
+        console.update(Command.send(name, tree.on() || useAndroid(tree), text));
+    }
+
+    /** Hears about every command that this app has sent. */
+    private void changed(Command command) {
+        if (console != null && console.tree.equals(command.tree)) console.update(command);
+        // A command turns the tree on, and the last one to end turns it off.
+        Tree tree = listing == null ? null : listing.find(command.tree);
+        if (!command.running) {
+            refreshQuietly();
+        } else if (tree != null && !busy && tree.off() && !command.session.isEmpty()) {
+            tree.state = "on";
+            draw();
+        }
+    }
+
+    /** Reads the trees again without blocking the page. */
+    private void refreshQuietly() {
         new Thread(() -> {
-            String failure = null;
             try {
-                Root.run(this, "send", name, android, command);
-            } catch (IOException e) {
-                failure = describe(e);
+                Tree.Listing trees = list();
+                runOnUiThread(() -> {
+                    if (busy || isDestroyed()) return;
+                    listing = trees;
+                    draw();
+                });
+            } catch (IOException ignored) {
+                // The next refresh reports it.
             }
-            String failed = failure;
-            runOnUiThread(() -> {
-                button.setEnabled(!busy);
-                if (failed != null) {
-                    alert(failed);
-                } else {
-                    field.setText("");
-                }
-            });
         }).start();
     }
 
-    // Console.Listener
-
-    @Override
-    public void power(boolean on) {
-        Tree tree = current();
-        if (tree == null || tree.on() == on || !tree.on() && !tree.off()) return;
-        tree.state = on ? "on" : "off";
-        // Sending a command turns a tree on with this choice.
-        if (on) tree.android = useAndroid(tree);
-        draw();
-    }
-
-    @Override
-    public void stop(String session, String command) {
-        if (busy || console == null) return;
-        String name = console.tree;
-        confirm("Stop this command?", command, "Stop", () -> work("Stopping…", () -> {
-            Root.run(this, "stop", name, session);
-            return null;
-        }));
-    }
-
-    @Override
-    public void failed(String message) {
-        if (resumed && !busy) alert(Root.explain(message));
+    private void stop(Command command) {
+        if (busy) return;
+        confirm("Stop this command?", command.text, "Stop", () -> {
+            if (!command.running) return;
+            command.stopped = true;
+            work("Stopping…", () -> {
+                Root.run(Tree.launch(command.tree, "--stop", command.session));
+                return null;
+            });
+        });
     }
 
     private void alert(String message) {
@@ -533,61 +530,62 @@ public class MainActivity extends Activity implements Console.Listener {
         return settings.getBoolean("android:" + tree.name, true);
     }
 
-    /** A tree that is on is read again, because sshd may have started since. */
     private void treeInfo(Tree tree) {
-        if (!tree.on()) {
-            showTree(tree);
-            return;
-        }
-        work("Reading the tree…", () -> null, () -> {
+        Tree.Info[] info = new Tree.Info[1];
+        work("Reading the tree…", () -> {
+            info[0] = info(tree.name);
+            return null;
+        }, () -> {
             Tree now = current();
-            if (now != null) showTree(now);
+            if (now != null) showTree(now, info[0]);
         });
     }
 
-    private void showTree(Tree tree) {
+    private void showTree(Tree tree, Tree.Info info) {
+        String launcher = info.get("LAUNCHER");
+        String user = info.get("USER");
+        boolean android = tree.on() ? info.get("ANDROID").equals("yes") : useAndroid(tree);
         LinearLayout rows = Views.column(this);
-        detail(rows, "su", listing.su);
-        if (!tree.launcher.isEmpty()) detail(rows, "Launcher", tree.launcher);
+        detail(rows, "su", info.get("SU"));
+        if (!launcher.isEmpty()) detail(rows, "Launcher", launcher);
         detail(rows, "Rootfs", tree.path() + "/rootfs");
-        // The launcher of the first format always starts /data/local/chroot/debian.
-        if (!tree.launcher.isEmpty() && !tree.launcher.endsWith("/graft") && !tree.unfinished()) {
-            String launcher = tree.launcher;
-            if (tree.off() && !useAndroid(tree) || tree.on() && !tree.android) launcher += " --no-android";
-            detail(rows, "Shell", "su -c '" + launcher
-                    + (tree.user.isEmpty() ? "" : " runuser -l " + tree.user) + "'");
+        if (!launcher.isEmpty() && !tree.unfinished()) {
+            // Only the launchers of trees that are on or off know the option.
+            String option = (tree.on() || tree.off()) && !android ? " --no-android" : "";
+            detail(rows, "Shell", "su -c '" + launcher + option
+                    + (user.isEmpty() ? "" : " runuser -l " + user) + "'");
         }
-        for (String command : ssh(tree)) detail(rows, "SSH", command);
-        String versions = "Debian " + tree.debian;
+        for (String command : ssh(info)) detail(rows, "SSH", command);
+        String versions = "Debian " + info.get("DEBIAN");
         if (!tree.version.isEmpty()) {
-            versions += ", DCAU " + tree.version + " (" + tree.revision + ")";
+            versions += ", DCAU " + tree.version + " (" + info.get("REVISION") + ")";
         }
         detail(rows, "Version", versions);
         if (tree.on() || tree.off()) {
-            Switch android = new Switch(this);
-            android.setText(tree.on() ? "Android inside (terminate the tree to change)" : "Android inside");
-            android.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-            android.setPadding(dp(20), dp(12), dp(20), dp(12));
+            Switch choice = new Switch(this);
+            choice.setText(tree.on() ? "Android inside (terminate the tree to change)" : "Android inside");
+            choice.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            choice.setPadding(dp(20), dp(12), dp(20), dp(12));
             // A tree that is on keeps the choice it was started with.
-            android.setChecked(tree.on() ? tree.android : useAndroid(tree));
-            android.setEnabled(tree.off());
-            android.setOnCheckedChangeListener((view, on) ->
+            choice.setChecked(android);
+            choice.setEnabled(tree.off());
+            choice.setOnCheckedChangeListener((view, on) ->
                     settings.edit().putBoolean("android:" + tree.name, on).apply());
-            rows.addView(android);
+            rows.addView(choice);
         }
         info(tree.name, rows);
     }
 
-    private Set<String> ssh(Tree tree) {
+    private Set<String> ssh(Tree.Info info) {
         Set<String> commands = new LinkedHashSet<>();
-        String user = tree.user.isEmpty() ? "root" : tree.user;
-        for (String socket : tree.ssh) {
+        String user = info.get("USER").isEmpty() ? "root" : info.get("USER");
+        for (String socket : info.all("SSH")) {
             int split = socket.lastIndexOf(':');
             if (split < 0) continue;
             String host = socket.substring(0, split);
             String start = "ssh -p " + socket.substring(split + 1) + " " + user + "@";
             if (host.equals("0.0.0.0") || host.equals("::") || host.equals("[::]") || host.equals("*")) {
-                for (String address : listing.addresses) commands.add(start + address);
+                for (String address : info.all("ADDRESS")) commands.add(start + address);
             } else {
                 commands.add(start + host);
             }
@@ -681,7 +679,7 @@ public class MainActivity extends Activity implements Console.Listener {
                     bytes -> progress("Preparing… " + megabytes(bytes)));
             try {
                 progress("Installing " + name + "…");
-                Root.run(this, "install", name, archive.getPath());
+                Root.run(Root.script(this, "setup/install", name, archive.getPath()));
             } finally {
                 archive.delete();
             }
@@ -691,7 +689,7 @@ public class MainActivity extends Activity implements Console.Listener {
     }
 
     private void upgrade(Tree tree) {
-        work("Replacing the launcher…", () -> {
+        work("Upgrading…", () -> {
             File launcher = Root.save(this, getAssets().open("launch"), "launch", null);
             try {
                 MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -702,11 +700,11 @@ public class MainActivity extends Activity implements Console.Listener {
                 }
                 StringBuilder hash = new StringBuilder();
                 for (byte b : digest.digest()) hash.append(String.format("%02x", b & 0xff));
-                Root.run(this, "upgrade", tree.path(), launcher.getPath(), hash.toString());
+                Root.run(Root.script(this, "setup/upgrade", tree.name, launcher.getPath(), hash.toString()));
             } finally {
                 launcher.delete();
             }
-            return "Replaced the launcher of " + tree.name;
+            return "Upgraded " + tree.name + " to DCAU " + ownVersion;
         });
     }
 
@@ -714,7 +712,7 @@ public class MainActivity extends Activity implements Console.Listener {
         String file = tree.name + "-"
                 + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + ".tar.gz";
         work("Backing up…", () -> {
-            if (tree.on()) Root.run(this, "stop", tree.name);
+            if (tree.on()) stop(tree.name);
             ContentValues values = new ContentValues();
             values.put(MediaStore.MediaColumns.DISPLAY_NAME, file);
             values.put(MediaStore.MediaColumns.MIME_TYPE, "application/gzip");
@@ -725,8 +723,8 @@ public class MainActivity extends Activity implements Console.Listener {
             boolean complete = false;
             try {
                 try (OutputStream out = getContentResolver().openOutputStream(uri)) {
-                    Root.run(this, out, bytes -> progress("Backing up… " + megabytes(bytes)),
-                            "backup", tree.name);
+                    Root.run(Root.script(this, "manage/backup", tree.name), out,
+                            bytes -> progress("Backing up… " + megabytes(bytes)));
                 }
                 values.clear();
                 values.put(MediaStore.MediaColumns.IS_PENDING, 0);
@@ -744,15 +742,12 @@ public class MainActivity extends Activity implements Console.Listener {
                 (tree.on() ? "Everything running in this tree is stopped. " : "")
                         + "All its files, including the home directories, are erased. "
                         + "This cannot be undone.",
-                "Delete", () -> {
-                    if (console != null) console.stop();
-                    work("Deleting…", () -> {
-                    if (tree.on()) Root.run(this, "stop", tree.name);
-                    Root.run(this, "delete", tree.name);
+                "Delete", () -> work("Deleting…", () -> {
+                    if (tree.on()) stop(tree.name);
+                    Root.run(Root.script(this, "manage/delete", tree.name));
                     settings.edit().remove("android:" + tree.name).apply();
                     return "Deleted " + tree.name;
-                    });
-                });
+                }, () -> Command.forget(tree.name, 0)));
     }
 
     private void confirm(String title, String message, String action, Runnable run) {

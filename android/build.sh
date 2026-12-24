@@ -29,7 +29,8 @@ fi
 # aapt2 would unpack a name ending in .gz.
 cp "$PAYLOAD" "$work/assets/payload.bin"
 tar -xzf "$PAYLOAD" -C "$work/assets" launch payload.info
-cp "$here/../install/device.sh" "$work/assets/device.sh"
+mkdir "$work/assets/script"
+cp -r "$here/../script/setup" "$here/../script/manage" "$work/assets/script/"
 version=$(sed -n 's/^DCAU_VERSION=//p' "$work/assets/payload.info")
 code=$(echo "$version" | awk -F'[.-]' '{ print $1 * 10000 + $2 * 100 + $3 }')
 

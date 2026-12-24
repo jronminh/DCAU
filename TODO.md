@@ -1,0 +1,65 @@
+# TODO
+
+## In progress: rebuild installation and upgrade
+
+Started on 2026-12-24 on the branch `refactor/install-scripts`. Only `script/`
+and `adb/` are being worked on. **Other parts may be broken until this is
+done.** Do not release from this branch.
+
+- [x] Split `install/device.sh` into one script per function in `script/`,
+  which runs on the phone. `adb/` runs on a computer and uses the same scripts.
+- [x] Rename `image/` to `payload/` and `spec/image.md` to `spec/payload.md`.
+  `payload/tree.sh` was `image/build.sh`. `package.sh` moved to `payload/`.
+- [x] `setup/`: rewrite `install` and `upgrade`, drop `resume`. Check with
+  `tests/device.sh` (`device-verified`) and `tests/upgrade.sh`
+  (`upgrade-verified`) on a phone.
+- [x] `manage/`: `backup`, `delete` and `list` stand alone, and `info` has the
+  details of one tree that `list` used to print for all. Same check.
+- [x] Remove `command/`. The app calls the launcher itself. Tried in the app on
+  the XZ1 Compact on 2026-12-24: install, start, stop, commands, info, backup
+  and upgrade from 0.1. Not tried: restore and delete.
+- [ ] Rebuild the app as one page of cards, as decided below. Check on a phone
+  with every item of a card, including restore and delete.
+- [x] Remove `setup/configure.sh`, which only called `launch --configure`.
+
+### Broken by the split
+
+- [ ] `README.md`, `spec/payload.md`, `spec/location.md` and `tests/README.md`
+  describe the old scripts, `FORMAT_VERSION`, `resume` and upgrades by path.
+- [ ] `payload/package.sh` still writes `FORMAT_VERSION`, which nothing in
+  `script/` reads.
+
+### Decided
+
+- Every script stands alone and knows only `/data/local/chroot`. What the
+  launcher does by itself, such as `--start`, `--stop` and `--configure`, gets
+  no script.
+- The main purpose of the app is to run `script/setup/` and `script/manage/`.
+  It calls the launcher itself to turn a tree on and off and to send commands.
+- The app is one page with a card for each tree. Left: name and short state.
+  Right: a play or stop button, then an overflow menu with Send command, Info,
+  Upgrade, Back up and Delete. There is no page of a tree and no history.
+- Send command offers fixed commands for diagnosis only, never free text. The
+  card grows to show the output, and the next output replaces it. A command is
+  one run of the launcher and belongs to the app. Other work belongs in a
+  terminal emulator.
+- Proposed, not confirmed: the commands are running processes, disk space,
+  packages, network and Android access; they stop after 30 seconds; errors of
+  other actions appear in the card too.
+- One mksh script per function, grouped in `script/`. They are made for the
+  app; `adb/` is a second way in. Scripts that build something stay beside
+  what they build.
+- A tree is installed in `NAME.patch`, tried there and then renamed. An
+  interrupted installation is deleted, never resumed.
+- An upgrade compares `DCAU_VERSION` in `payload.info` with the version the app
+  carries. Older trees are upgraded, equal ones are left alone and newer ones
+  refused. Builds for testing therefore need their own version number.
+- Trees without `payload.info` (`graft`) are not supported.
+
+### Known problems
+
+- [ ] After upgrading a 0.1 tree that is on, its state is `off` while the old
+  processes still run. Nothing stops a second start.
+- [ ] Two installations of the same name at once disturb each other.
+- [ ] `NAME.patch` of an interrupted installation takes space until the same
+  name is installed again.

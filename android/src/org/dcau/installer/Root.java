@@ -10,7 +10,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
-/** Runs the commands of install/device.sh as root. */
+/** Runs the scripts in script/ and the launchers of trees as root. */
 final class Root {
     interface Progress {
         void update(long bytes);
@@ -35,17 +35,27 @@ final class Root {
         return "'" + value.replace("'", "'\\''") + "'";
     }
 
-    /** Runs a command and returns what it prints. */
-    static String run(Context context, String... command) throws IOException {
+    /** A shell command from separate words. */
+    static String command(String... words) {
+        StringBuilder line = new StringBuilder();
+        for (String word : words) line.append(line.length() == 0 ? "" : " ").append(quote(word));
+        return line.toString();
+    }
+
+    /** The text of a script such as "setup/install" with its arguments. */
+    static String script(Context context, String name, String... arguments) throws IOException {
+        return "set -- " + command(arguments) + "\n" + text(context, "script/" + name + ".sh");
+    }
+
+    /** Runs a shell command and returns what it prints. */
+    static String run(String command) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        run(context, out, null, command);
+        run(command, out, null);
         return new String(out.toByteArray(), StandardCharsets.UTF_8);
     }
 
-    static void run(Context context, OutputStream out, Progress progress, String... command)
-            throws IOException {
-        Process process = start(context, command);
-        process.getOutputStream().close();
+    static void run(String command, OutputStream out, Progress progress) throws IOException {
+        Process process = start(command, false);
         ByteArrayOutputStream errors = new ByteArrayOutputStream();
         Thread reader = new Thread(() -> {
             try {
@@ -72,14 +82,14 @@ final class Root {
         }
     }
 
-    /** Starts a command and leaves its input open. */
-    static Process start(Context context, String... command) throws IOException {
-        StringBuilder script = new StringBuilder("set --");
-        for (String word : command) script.append(' ').append(quote(word));
-        script.append('\n').append(text(context, "device.sh"));
+    /** Starts a shell command without input. */
+    static Process start(String command, boolean mergeErrors) throws IOException {
         for (String su : SU) {
             try {
-                return new ProcessBuilder(su, "-c", script.toString()).start();
+                Process process = new ProcessBuilder(su, "-c", command)
+                        .redirectErrorStream(mergeErrors).start();
+                process.getOutputStream().close();
+                return process;
             } catch (IOException ignored) {
                 // Try the next location.
             }

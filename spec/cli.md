@@ -13,13 +13,13 @@ select the Debian tree.
 | `./launch [--no-android] --start` | Build the tree and [keep it on](lifecycle.md#trees-and-sessions) without running a command. |
 | `./launch --list` | List this tree's sessions with their ID, process count and first command, separated by tabs. |
 | `./launch --stop [ID]` | Stop the tree, or only one session. |
-| `./launch --configure` | Check and repair [DCAU's settings](image.md#configuration) in Debian. |
+| `./launch --configure` | Check and repair [DCAU's settings](payload.md#configuration) in Debian. |
 | `./launch` | Run Debian's `/bin/sh` as root. |
 | `./launch COMMAND [ARG...]` | Execute a program directly, preserving empty arguments and argument boundaries. |
 | `./launch --no-android [COMMAND [ARG...]]` | Do the same [without Android](tree-layout.md#without-android). |
 | `./launch runuser -l user` | Ask Debian to start a login shell for [user](users.md#accounts). |
 
-Options must come first. For every invocation that builds a tree, [first-use provisioning](image.md#payload-and-first-use)
+Options must come first. For every invocation that builds a tree, [first-use provisioning](payload.md#payload-and-first-use)
 takes precedence over the requested program. The installer exits after
 setup. The next invocation removes the completed provisioning area and
 executes its own command. `--start` does both steps in one invocation.

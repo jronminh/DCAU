@@ -26,14 +26,14 @@ To build them yourself, prepare the Debian tree on an arm64 host with
 `debootstrap` and `debian-archive-keyring` installed.
 
 ```sh
-sudo sh image/build.sh /absolute/path/tree.tar
+sudo sh payload/tree.sh /absolute/path/tree.tar
 ```
 
 Then compile the launcher and join them. This step can run on another
 machine and needs no root.
 
 ```sh
-NDK=/path/to/android-ndk-r27c TREE=/path/tree.tar OUT=/path/dcau.tar.gz sh package.sh
+NDK=/path/to/android-ndk-r27c TREE=/path/tree.tar OUT=/path/dcau.tar.gz sh payload/package.sh
 ```
 
 `NDK=... sh runtime/build.sh launch` compiles the launcher alone.
@@ -97,7 +97,7 @@ sh install/adb.sh /mnt/c/path/dcau.tar.gz /data/local/chroot/debian
 The installer transfers the archive, checks its SHA-256 and configures
 Debian on the phone. This needs no network. If it is interrupted, run
 `./launch` in the installation directory to resume.
-See [first use](spec/image.md#payload-and-first-use).
+See [first use](spec/payload.md#payload-and-first-use).
 
 ## Upgrade
 
@@ -112,7 +112,7 @@ Take `launch` from a release or build it. The previous launcher stays
 beside it as `launch.old`, or under its own name if that was `dcau` or
 `graft`. A running tree keeps its mounts until it stops. If you start DCAU by
 path, change the old name to `launch`.
-See [upgrades](spec/image.md#upgrades) for going back.
+See [upgrades](spec/payload.md#upgrades) for going back.
 
 ## Use
 

@@ -8,7 +8,7 @@ current release, start with the [README](../README.md#install).
 
 | Topic | Scope |
 | --- | --- |
-| [Image](image.md) | Package contents, metadata, first use, configuration and upgrades |
+| [Payload](payload.md) | Package contents, metadata, first use, configuration and upgrades |
 | [Installation directory](location.md) | File placement and executable-relative paths |
 | [Command line](cli.md) | Arguments, credentials, terminal and exec |
 | [Tree layout](tree-layout.md) | Mount sources, permissions, shared storage and optional `mount.fstab` |

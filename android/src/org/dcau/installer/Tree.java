@@ -2,16 +2,16 @@ package org.dcau.installer;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
-/** One tree as described by "device.sh list". */
+/** One tree as described by script/manage/list.sh. */
 final class Tree {
     static final String PARENT = "/data/local/chroot/";
 
     static final class Listing {
         final List<Tree> trees = new ArrayList<>();
-        final List<String> addresses = new ArrayList<>();
-        String su = "";
 
         Tree find(String name) {
             for (Tree tree : trees) if (tree.name.equals(name)) return tree;
@@ -19,18 +19,32 @@ final class Tree {
         }
     }
 
+    /** The lines that script/manage/info.sh prints about one tree. */
+    static final class Info {
+        private final Map<String, List<String>> values = new HashMap<>();
+
+        List<String> all(String key) {
+            List<String> found = values.get(key);
+            return found == null ? new ArrayList<>() : found;
+        }
+
+        /** The first value, or empty. */
+        String get(String key) {
+            List<String> found = all(key);
+            return found.isEmpty() ? "" : found.get(0);
+        }
+
+        /** Sessions besides the one of "launch --start". */
+        int workloads() {
+            int count = 0;
+            for (String session : all("SESSION")) if (!session.endsWith(" --start")) count++;
+            return count;
+        }
+    }
+
     final String name;
     String state = "unknown";
-    String debian = "";
     String version = "";
-    String revision = "";
-    String user = "";
-    /** Path of the launcher, or empty. */
-    String launcher = "";
-    /** Sessions besides the one of "launch --start". */
-    int workloads;
-    boolean android;
-    final List<String> ssh = new ArrayList<>();
 
     private Tree(String name) {
         this.name = name;
@@ -44,7 +58,7 @@ final class Tree {
         return state.equals("off");
     }
 
-    /** An older format, whose launcher cannot stop a tree or take commands. */
+    /** A tree of DCAU 0.1, whose launcher cannot stop a tree or take commands. */
     boolean old() {
         return state.startsWith("old");
     }
@@ -53,8 +67,34 @@ final class Tree {
         return state.equals("new") || state.equals("incomplete");
     }
 
+    /** Whether script/setup/upgrade.sh would bring this tree to a newer version. */
+    boolean olderThan(String other) {
+        return !version.isEmpty() && number(version) < number(other);
+    }
+
     String path() {
         return PARENT + name;
+    }
+
+    /** A shell command that runs the launcher of this tree. */
+    static String launch(String name, String... arguments) {
+        return Root.quote(PARENT + name + "/launch") + " " + Root.command(arguments);
+    }
+
+    /** Compares like upgrade.sh and android/build.sh: 0.2.1-dev is 201. */
+    static int number(String version) {
+        String[] parts = version.split("[.-]");
+        int number = 0;
+        for (int i = 0; i < 3; i++) {
+            int part = 0;
+            try {
+                if (i < parts.length) part = Integer.parseInt(parts[i]);
+            } catch (NumberFormatException ignored) {
+                // Counts as 0.
+            }
+            number = number * 100 + part;
+        }
+        return number;
     }
 
     String stateText() {
@@ -82,59 +122,35 @@ final class Tree {
     static Listing parse(String output) throws IOException {
         Listing listing = new Listing();
         Tree tree = null;
-        boolean complete = false;
-        for (String line : output.split("\n")) {
-            if (line.equals("END")) complete = true;
-            int split = line.indexOf('=');
-            if (split < 0) continue;
-            String value = line.substring(split + 1);
-            String key = line.substring(0, split);
-            if (key.equals("SU")) {
-                listing.su = value;
-            } else if (key.equals("ADDRESS")) {
-                listing.addresses.add(value);
-            } else if (key.equals("TREE")) {
-                tree = new Tree(value);
+        for (String[] line : lines(output)) {
+            if (line[0].equals("TREE")) {
+                tree = new Tree(line[1]);
                 listing.trees.add(tree);
-            } else if (tree != null) {
-                tree.set(key, value);
+            } else if (tree != null && line[0].equals("STATE")) {
+                tree.state = line[1];
+            } else if (tree != null && line[0].equals("DCAU_VERSION")) {
+                tree.version = line[1];
             }
         }
-        if (!complete) throw new IOException("The list of trees could not be read:\n" + output);
         return listing;
     }
 
-    private void set(String key, String value) {
-        switch (key) {
-            case "STATE":
-                state = value;
-                break;
-            case "DEBIAN":
-                debian = value;
-                break;
-            case "DCAU_VERSION":
-                version = value;
-                break;
-            case "REVISION":
-                revision = value;
-                break;
-            case "USER":
-                if (value.matches("[a-z_][a-z0-9_-]*")) user = value;
-                break;
-            case "ANDROID":
-                android = value.equals("yes");
-                break;
-            case "LAUNCHER":
-                launcher = value;
-                break;
-            case "SESSION":
-                if (!value.endsWith(" --start")) workloads++;
-                break;
-            case "SSH":
-                ssh.add(value);
-                break;
-            default:
-                break;
+    static Info parseInfo(String output) throws IOException {
+        Info info = new Info();
+        for (String[] line : lines(output)) {
+            info.values.computeIfAbsent(line[0], key -> new ArrayList<>()).add(line[1]);
         }
+        return info;
+    }
+
+    /** Splits KEY=value lines, which end with END when nothing is missing. */
+    private static List<String[]> lines(String output) throws IOException {
+        List<String[]> lines = new ArrayList<>();
+        for (String line : output.split("\n")) {
+            if (line.equals("END")) return lines;
+            int split = line.indexOf('=');
+            if (split >= 0) lines.add(new String[] {line.substring(0, split), line.substring(split + 1)});
+        }
+        throw new IOException("The trees could not be read:\n" + output);
     }
 }

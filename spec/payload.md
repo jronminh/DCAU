@@ -1,4 +1,4 @@
-# Debian image
+# Payload
 
 ## Payload and first use
 
@@ -72,14 +72,14 @@ still start Debian afterwards but without the Android commands.
 
 ## Build inputs
 
-[build.sh](../image/build.sh) runs as root on an arm64 host. It bootstraps
-Debian 13 (trixie) minbase and runs [finish.sh](../image/finish.sh) inside
+[tree.sh](../payload/tree.sh) runs as root on an arm64 host. It bootstraps
+Debian 13 (trixie) minbase and runs [finish.sh](../payload/finish.sh) inside
 the tree. That script configures the packages, adds the update and security
 sources, and removes package archives, apt lists, logs, manual pages,
 translations and documentation except copyright files. apt skips translated
 package descriptions through `/etc/apt/apt.conf.d/90languages`.
 
-[package.sh](../package.sh) compiles the launcher with
+[package.sh](../payload/package.sh) compiles the launcher with
 [runtime/build.sh](../runtime/build.sh) for arm64 API 26 and adds it to the
 tree archive. The [release workflow](../.github/workflows/release.yml) runs
 the two steps on arm64 and x86-64 machines.

@@ -1,12 +1,12 @@
 #!/bin/sh
 # Build the Debian tree as root on an arm64 Debian or Ubuntu host.
-# Usage: sh image/build.sh /absolute/path/to/tree.tar
-# package.sh adds the launcher, which can be compiled on another machine.
+# Usage: sh payload/tree.sh /absolute/path/to/tree.tar
+# payload/package.sh adds the launcher, which can be compiled on another machine.
 set -eu
 die() { echo "build: $*" >&2; exit 1; }
 case ${1-} in
     /*) out=$1 ;;
-    *) die "usage: sh image/build.sh /absolute/path/to/tree.tar" ;;
+    *) die "usage: sh payload/tree.sh /absolute/path/to/tree.tar" ;;
 esac
 [ "$(id -u)" = 0 ] || die "run as root"
 # finish.sh runs Debian's own programs to configure the packages.

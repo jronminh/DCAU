@@ -4,10 +4,10 @@ DCAU starts no supervisor automatically. A service or supervisor can keep
 the tree on after the launching shell exits. All invocations share its
 `/run` and `/tmp` until it turns off.
 
-The image includes no supervisor. To supervise services, install `runit`
+The tree includes no supervisor. To supervise services, install `runit`
 and run `runsvdir` against a directory of service definitions. Each service
 needs an executable `run` script. Use `sv` to control supervised services.
-[Configuration](image.md#configuration) installs `/usr/sbin/policy-rc.d`
+[Configuration](payload.md#configuration) installs `/usr/sbin/policy-rc.d`
 with exit status 101 to deny service starts through Debian's policy
 mechanism during package installation.
 

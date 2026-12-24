@@ -125,7 +125,7 @@ void provision(const char *rootfs, const char *root)
         err(1, "mount installation /dev");
     if (mount("proc", "mnt/proc", "proc", 0, NULL))
         err(1, "mount installation /proc");
-    // The image build supplies its own step to finish the tree.
+    // A tree can supply its own step to finish the tree.
     if (exists(AREA "/install"))
         enter(root, (char *[]) {"/provision/install", NULL});
     configure(root, 1);
