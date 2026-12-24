@@ -24,11 +24,11 @@ Version 0.2 ran on the LG G8 and version 0.1 on the Samsung Galaxy S21 FE.
    contains Debian, so nothing else is downloaded.
 2. Open Magisk, go to **Superuser > Grant Superuser** and enable DCAU Manager.
    Older versions of Magisk ask when the app starts.
-3. Tap **⊕** in the app, choose a name and tap **Install**.
-4. Tap **▶** to turn the tree on.
+3. Tap <img src="spec/icons/add.svg" width="20" align="absmiddle" alt=""> **Install a new tree**, choose a name and tap **Install**.
+4. Tap <img src="spec/icons/play.svg" width="20" align="absmiddle" alt=""> on the card to turn the tree on.
 
-To work in Debian, use a terminal app. **⋮ > Info** has a command that logs in as
-`user`; tap it to copy it. To install packages, open a root shell instead:
+To work in Debian, use a terminal app. **Info** in the <img src="spec/icons/more.svg" width="20" align="absmiddle" alt=""> menu of the
+card has a command that logs in as `user`; tap it to copy it. To install packages, open a root shell instead:
 
 ```sh
 su -c /data/local/chroot/debian/launch
@@ -49,7 +49,7 @@ Every tree has a card with its state, a button to turn it on or off and a menu.
 | Send command | Checks processes, disk space, packages, network or Android access |
 | Info | Shows paths, the shell command and SSH addresses. **Android inside** chooses whether the tree gets Android's files and commands |
 | Upgrade | Brings a tree of an older version to the version of the app. Your files, packages and settings are kept |
-| Back up | Saves the tree to Download. Restore it with **⊕ > From a backup** |
+| Back up | Saves the tree to Download. Restore it with <img src="spec/icons/add.svg" width="20" align="absmiddle" alt=""> and **From a backup** |
 | Delete | Erases the tree with all its files |
 
 A tree stays on when you close the app. Restarting the phone turns it off.
