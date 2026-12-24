@@ -15,7 +15,7 @@
 #define AREA "rootfs/provision"
 
 __asm__(".section .rodata\n"
-        "configure_script: .incbin \"runtime/configure.sh\"\n"
+        "configure_script: .incbin \"configure.sh\"\n"
         ".byte 0\n"
         ".previous\n");
 extern const char configure_script[];

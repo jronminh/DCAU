@@ -1,31 +1,36 @@
 #!/bin/sh
-# Build the offline payload as root on a Debian host (WSL works).
-# Usage: sh image/build.sh /absolute/path/to/new/rootfs
+# Build the Debian tree as root on an arm64 Debian or Ubuntu host.
+# Usage: sh image/build.sh /absolute/path/to/tree.tar
+# package.sh adds the launcher, which can be compiled on another machine.
 set -eu
+die() { echo "build: $*" >&2; exit 1; }
 case ${1-} in
-    /*) root=$1 ;;
-    *) echo "usage: sh image/build.sh /absolute/path/to/new/rootfs" >&2; exit 2 ;;
+    /*) out=$1 ;;
+    *) die "usage: sh image/build.sh /absolute/path/to/tree.tar" ;;
 esac
-mkdir "$root"
+[ "$(id -u)" = 0 ] || die "run as root"
+# finish.sh runs Debian's own programs to configure the packages.
+[ "$(uname -m)" = aarch64 ] || die "needs an arm64 host"
 
-# Prepare the build tools in a temporary directory.
-HERE=$(cd "$(dirname "$0")" && pwd)
-W=$(mktemp -d /tmp/dcau-build.XXXXXX)
-trap 'rm -rf "$W"' EXIT
-cd "$W"
-apt-get download -q debootstrap wget gpgv
-for p in *.deb; do dpkg-deb -x "$p" tool; done
-export PATH="$W/tool/usr/bin:$PATH" DEBOOTSTRAP_DIR="$W/tool/usr/share/debootstrap"
+here=$(cd "$(dirname "$0")" && pwd)
+work=$(mktemp -d "${TMPDIR:-/var/tmp}/dcau-build.XXXXXX")
+trap 'rm -rf --one-file-system "$work"' EXIT
+root=$work/rootfs
 
-# Bootstrap Debian minbase with DCAU's extra packages for offline installation.
-# Stage 2 runs on the phone, so the host never executes arm64 binaries.
-tool/usr/sbin/debootstrap --foreign --arch=arm64 --variant=minbase \
-  --include=ca-certificates,tzdata,sudo,runit,openssh-server \
-  --keyring=/usr/share/keyrings/debian-archive-keyring.gpg \
-  trixie "$root" https://deb.debian.org/debian
+debootstrap --foreign --arch=arm64 --variant=minbase \
+    --keyring=/usr/share/keyrings/debian-archive-keyring.gpg \
+    trixie "$root" https://deb.debian.org/debian
+cp "$here/finish.sh" "$root/finish.sh"
+chroot "$root" /bin/sh /finish.sh
+rm "$root/finish.sh"
 
+# debootstrap copies these from the host.
+rm -f "$root/etc/resolv.conf" "$root/etc/hostname"
+printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' >"$root/etc/resolv.conf"
 # The launcher configures the tree on first use while this directory has content.
 mkdir "$root/provision"
 touch "$root/provision/new"
-# debootstrap copies these from the host.
-rm -f "$root/etc/resolv.conf" "$root/etc/hostname"
+
+# The device supplies /dev during both provisioning and normal use.
+tar --numeric-owner --one-file-system --exclude='rootfs/dev/*' \
+    -C "$work" -cf "$out" rootfs

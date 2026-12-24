@@ -32,7 +32,13 @@ int main(int argc, char **argv)
              "       launch --list       List running sessions.\n"
              "       launch --stop ID    Stop one session.\n"
              "       launch --configure  Check and repair DCAU's settings in Debian.\n"
+             "       launch --version    Print the launcher's version.\n"
              "First use installs the payload and exits without running COMMAND.");
+        return 0;
+    }
+    if (argc > 1 && !strcmp(argv[1], "--version")) {
+        // The same fields as payload.info, for install/upgrade.sh.
+        puts("DCAU_VERSION=" VERSION "\nREVISION=" REVISION);
         return 0;
     }
     if (argc > 1 && !strcmp(argv[1], "--list")) {

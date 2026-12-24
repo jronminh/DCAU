@@ -11,6 +11,8 @@ deb http://deb.debian.org/debian trixie main
 deb http://deb.debian.org/debian trixie-updates main
 deb http://security.debian.org/debian-security trixie-security main
 EOF
+# Translated package descriptions would double the download of apt update.
+echo 'Acquire::Languages "none";' >/etc/apt/apt.conf.d/90languages
 apt-get clean
 rm -rf /var/lib/apt/lists/* /var/cache/apt/*.bin /var/cache/debconf/*-old \
     /var/lib/dpkg/*-old /var/cache/ldconfig/aux-cache /etc/machine-id \

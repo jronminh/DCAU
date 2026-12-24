@@ -14,7 +14,36 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Configuring the packages runs arm64 programs. Run outside a container:
+  # debootstrap mounts filesystems and treats Docker specially.
+  tree:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install debootstrap
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            debootstrap debian-archive-keyring
+
+      - name: Build Debian tree
+        run: |
+          sudo sh image/build.sh "$PWD/tree.tar"
+          sudo chown "$(id -u)" tree.tar
+
+      - name: Pass the tree on
+        uses: actions/upload-artifact@v7
+        with:
+          name: tree
+          path: tree.tar
+          if-no-files-found: error
+          retention-days: 1
+
   build:
+    needs: tree
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container: debian:trixie
@@ -29,8 +58,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             ca-certificates curl unzip git \
-            debootstrap wget gpgv debian-archive-keyring \
-            perl dpkg tar gzip xz-utils coreutils sed grep \
+            tar gzip coreutils sed grep \
             openjdk-21-jdk-headless python3
 
       - name: Check out repository
@@ -51,20 +79,26 @@ jobs:
           unzip -q /tmp/android-ndk-r27c.zip -d /opt
           rm /tmp/android-ndk-r27c.zip
 
-      - name: Build payload archive
+      - name: Fetch the Debian tree
+        uses: actions/download-artifact@v8
+        with:
+          name: tree
+          path: /tmp/tree
+
+      - name: Build launcher and payload
+        env:
+          NDK: /opt/android-ndk-r27c
         run: |
-          # debootstrap treats Docker as a container and records rootfs/proc as
-          # a symlink instead of building the tree as on a Debian host.
-          rm -f /.dockerenv
-          if grep -qs '[[:space:]]/docker/.*/sys/fs/cgroup' /proc/1/mountinfo; then
-            echo "debootstrap would still detect Docker" >&2
-            exit 1
-          fi
+          export REVISION="${GITHUB_SHA::7}"
           mkdir -p dist
-          REVISION="${GITHUB_SHA::7}" \
-            NDK=/opt/android-ndk-r27c OUT="$PWD/dist/dcau.tar.gz" sh package.sh
-          (cd dist && sha256sum dcau.tar.gz > dcau.tar.gz.sha256)
-          cat dist/dcau.tar.gz.sha256
+          TREE=/tmp/tree/tree.tar OUT="$PWD/dist/dcau.tar.gz" sh package.sh
+          # install/upgrade.sh needs only the launcher.
+          tar -xzOf dist/dcau.tar.gz launch >dist/launch
+          cd dist
+          sha256sum dcau.tar.gz >dcau.tar.gz.sha256
+          sha256sum launch >launch.sha256
+          cat ./*.sha256
+          ls -l
 
       - name: Download Android build tools and platform
         run: |
