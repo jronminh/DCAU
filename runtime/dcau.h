@@ -22,5 +22,5 @@ int session_stop(const char *id);
 
 void provision(const char *rootfs, const char *root);
 
-void assemble(const char *base, const char *rootfs, const char *root);
+void assemble(const char *base, const char *rootfs, const char *root, int android);
 _Noreturn void enter(const char *root, char *const argv[]);

@@ -27,7 +27,8 @@ static int has_type(const char *path, mode_t type)
 int main(int argc, char **argv)
 {
     if (argc > 1 && !strcmp(argv[1], "--help")) {
-        puts("Usage: dcau [COMMAND [ARG...]] (default: /bin/sh as root)\n"
+        puts("Usage: dcau [--no-android] [COMMAND [ARG...]] (default: /bin/sh as root)\n"
+             "       --no-android    Leave out Android's partitions, commands and storage.\n"
              "       dcau --list     List running sessions.\n"
              "       dcau --stop ID  Stop one session.\n"
              "First use installs the payload and exits without running COMMAND.");
@@ -41,6 +42,13 @@ int main(int argc, char **argv)
         if (argc != 3)
             errx(2, "usage: dcau --stop ID (see dcau --list)");
         return session_stop(argv[2]);
+    }
+
+    int android = 1;
+    if (argc > 1 && !strcmp(argv[1], "--no-android")) {
+        android = 0;
+        ++argv;
+        --argc;
     }
 
     char base[PATH_MAX], rootfs[PATH_MAX], root[PATH_MAX];
@@ -67,7 +75,7 @@ int main(int argc, char **argv)
         err(1, "mkdir %s", root);
     provision(rootfs, root);
 
-    assemble(base, rootfs, root);
+    assemble(base, rootfs, root, android);
     char *shell[] = {"/bin/sh", NULL};
     enter(root, argc > 1 ? argv + 1 : shell);
 }

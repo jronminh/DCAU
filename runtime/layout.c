@@ -67,7 +67,7 @@ static void tmpfs(const char *name, const char *target, unsigned long flags,
         err(1, "mount tmpfs on %s", target);
 }
 
-static void interfaces(const char *root)
+static void interfaces(const char *root, int android)
 {
     char target[PATH_MAX];
     directory("sys");
@@ -90,7 +90,7 @@ static void interfaces(const char *root)
     bind_path("/dev", target, MS_RDONLY);
     path_join(target, root, "dev/pts");
     bind_path("/dev/pts", target, 0);
-    if (access("/dev/binderfs/binder", F_OK) == 0) {
+    if (android && access("/dev/binderfs/binder", F_OK) == 0) {
         path_join(target, root, "dev/binderfs");
         bind_path("/dev/binderfs", target, 0);
     }
@@ -145,7 +145,19 @@ static void debian(const char *rootfs, const char *root)
     closedir(dir);
 }
 
-void assemble(const char *base, const char *rootfs, const char *root)
+static void partitions(const char *root)
+{
+    partition(root, "/system", 0);
+    partition(root, "/vendor", 0);
+    partition(root, "/apex", 0);
+    partition(root, "/linkerconfig", 0);
+    partition(root, "/product", 1);
+    partition(root, "/system_ext", 1);
+    partition(root, "/odm", 1);
+}
+
+/* Debian needs none of the parts guarded by android. */
+void assemble(const char *base, const char *rootfs, const char *root, int android)
 {
     sync_timezone(rootfs);
     char path[PATH_MAX];
@@ -156,18 +168,15 @@ void assemble(const char *base, const char *rootfs, const char *root)
 
     tmpfs("tree-root", root, 0, "size=128k,mode=0755");
     if (chdir(root) < 0) err(1, "chdir %s", root);
-    partition(root, "/system", 0);
-    partition(root, "/vendor", 0);
-    partition(root, "/apex", 0);
-    partition(root, "/linkerconfig", 0);
-    partition(root, "/product", 1);
-    partition(root, "/system_ext", 1);
-    partition(root, "/odm", 1);
-    android_commands();
-    interfaces(root);
-    storage_links();
+    if (android) {
+        partitions(root);
+        android_commands();
+        storage_links();
+    }
+    interfaces(root, android);
     debian(rootfs, root);
-    attach_storage(root);
+    if (android)
+        attach_storage(root);
     additional_mounts(base, root);
     if (mount(NULL, root, NULL, MS_REMOUNT | MS_RDONLY, NULL) < 0)
         err(1, "remount %s read-only", root);
