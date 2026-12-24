@@ -4,7 +4,9 @@
 #include <stdlib.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/audit.h>
 #include <linux/filter.h>
+#include <linux/keyctl.h>
 #include <linux/seccomp.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -14,15 +16,23 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
-static int guard_mounts(void)
+static int filter_syscalls(void)
 {
     // Samsung KDP can hang in fsmount. Force the legacy mount API.
+    // Android keeps the keys for /data in the session keyring. A login that
+    // joins a new keyring (pam_keyinit) could no longer create files.
     struct sock_filter code[] = {
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AUDIT_ARCH_AARCH64, 0, 6),
         BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
-        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_fsopen, 2, 0),
-        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_fsmount, 1, 0),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_fsopen, 5, 0),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_fsmount, 4, 0),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_keyctl, 0, 2),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, KEYCTL_JOIN_SESSION_KEYRING, 2, 0),
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | ENOSYS),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM),
     };
     struct sock_fprog program = { sizeof(code) / sizeof(code[0]), code };
     // Require CAP_SYS_ADMIN here. NoNewPrivs would break setuid sudo.
@@ -40,7 +50,7 @@ _Noreturn void enter(const char *root, char *const argv[])
         err(1, "prepare environment");
     free(saved);
 
-    if (guard_mounts() < 0)
+    if (filter_syscalls() < 0)
         err(1, "seccomp");
     if (chroot(root) < 0 || chdir("/") < 0)
         err(1, "enter %s", root);

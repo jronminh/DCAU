@@ -91,14 +91,10 @@ fi
 write() {
     printf '%s\n' "$2" | cmp -s "$1" - || printf '%s\n' "$2" > "$1"
 }
-# Android keeps the keys that encrypt /data in the session keyring. A login
-# that starts a new keyring can read cached files but not create any: "Required
-# key not available". Run this script again after installing a package that
-# brings its own PAM file.
+# The launcher blocks new session keyrings, so Debian's PAM files can stay as
+# shipped. Undo the edits of DCAU 0.1.
 for file in /etc/pam.d/*; do
-    if grep -q '^[^#].*pam_keyinit' "$file"; then
-        sed -i '/^[^#].*pam_keyinit/s/^/# dcau: /' "$file"
-    fi
+    if grep -q '^# dcau: ' "$file"; then sed -i 's/^# dcau: //' "$file"; fi
 done
 
 setting /etc/default/locale LANG LANG=C.UTF-8
