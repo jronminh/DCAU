@@ -47,18 +47,28 @@ Run it after installing `adduser`, whose default UIDs belong to Android.
 
 ## Upgrades
 
-[upgrade.sh](../install/upgrade.sh) replaces `launch` by rename, runs
-`./launch --configure` and updates `DCAU_VERSION` and `REVISION` in
-`payload.info`. If configuration fails, it restores the previous launcher.
-Settings that were already changed stay changed. It refuses a tree whose
-first use has not finished. Use `apt` to update Debian.
+[upgrade.sh](../install/upgrade.sh) and the app run the `upgrade` command of
+[device.sh](../install/device.sh). It chooses the steps from the files beside
+`rootfs`, mainly `FORMAT_VERSION` in `payload.info`.
 
-To go back, rename `launch.old` to `launch`.
+| Format | Launcher | `payload.info` |
+| --- | --- | --- |
+| 1 | `graft`, before DCAU had its name | Missing |
+| 2 | `dcau`, DCAU 0.1 | `FORMAT_VERSION=2` |
+| 3 | `launch` | `FORMAT_VERSION=3` |
 
-For a tree from 0.1, the upgrade also removes `dcau-configure`, restores
-the PAM files, points the command links at `/run/android` and copies
-`dcau.fstab` to `mount.fstab`. The old launcher, `dcau`, still starts
-Debian afterwards but without the Android commands.
+It replaces `launch` by rename and runs `./launch --configure`, which checks
+the tree before it changes anything. For formats 1 and 2 it then restores
+Debian's PAM files, removes the old configuration script and copies
+`dcau.fstab` to `mount.fstab`. Last it records the format, `DCAU_VERSION` and
+`REVISION` in `payload.info`. If a step fails, it restores the previous
+launcher; settings that were already changed stay changed.
+
+It refuses a newer format, and a tree whose first use has not finished. Use
+`apt` to update Debian.
+
+To go back, rename `launch.old` to `launch`. The launchers `graft` and `dcau`
+still start Debian afterwards but without the Android commands.
 
 ## Build inputs
 
@@ -74,7 +84,7 @@ package descriptions through `/etc/apt/apt.conf.d/90languages`.
 tree archive. The [release workflow](../.github/workflows/release.yml) runs
 the two steps on arm64 and x86-64 machines.
 
-`payload.info` records `NAME=dcau`, `DCAU_VERSION` from
+`payload.info` records `NAME=dcau`, [`FORMAT_VERSION`](#upgrades), `DCAU_VERSION` from
 [VERSION](../VERSION), source revision, architecture, Debian version,
 codename, variant and UTC build date. Set `REVISION` to override the short
 Git HEAD revision, which defaults to `unknown` if unavailable. The Debian

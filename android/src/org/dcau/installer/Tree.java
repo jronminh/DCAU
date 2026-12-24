@@ -25,9 +25,11 @@ final class Tree {
     String version = "";
     String revision = "";
     String user = "";
+    /** Path of the launcher, or empty. */
+    String launcher = "";
+    /** Sessions besides the one of "launch --start". */
+    int workloads;
     boolean android;
-    /** Kept on by "launch --start". */
-    boolean started;
     final List<String> ssh = new ArrayList<>();
 
     private Tree(String name) {
@@ -42,7 +44,7 @@ final class Tree {
         return state.equals("off");
     }
 
-    /** DCAU 0.1, which cannot stop a tree or list its sessions. */
+    /** An older format, whose launcher cannot stop a tree or take commands. */
     boolean old() {
         return state.startsWith("old");
     }
@@ -53,10 +55,6 @@ final class Tree {
 
     String path() {
         return PARENT + name;
-    }
-
-    String launcher() {
-        return path() + (old() ? "/dcau" : "/launch");
     }
 
     String stateText() {
@@ -126,8 +124,11 @@ final class Tree {
             case "ANDROID":
                 android = value.equals("yes");
                 break;
-            case "STARTED":
-                started = value.equals("yes");
+            case "LAUNCHER":
+                launcher = value;
+                break;
+            case "SESSION":
+                if (!value.endsWith(" --start")) workloads++;
                 break;
             case "SSH":
                 ssh.add(value);

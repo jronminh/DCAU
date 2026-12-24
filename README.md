@@ -58,27 +58,27 @@ or a backup stored on the phone.
 Tap a tree to send it commands. Each one runs as root in its own shell, so
 `cd` does not carry over to the next. The output appears as it is written,
 and commands keep running when the app closes. Tap an earlier command to
-edit it, or the line under a running one to stop it. Commands get no input;
-use a terminal or SSH for interactive programs. The other actions are in the
-menu:
+edit it, or the line under a running one to stop it. `clear` forgets the
+commands that have ended. Commands get no input; use a terminal or SSH for
+interactive programs.
+
+**Launch** builds the tree and keeps it on in the background, like
+`launch --start`. Otherwise it is on only while a command or daemon runs. A
+restart of the phone turns it off. **Terminate** stops everything in the
+tree. The menu has the rest:
 
 - **Info** has the paths of `su`, the launcher and the rootfs, a command that
   opens a shell, and the SSH address while `sshd` runs. Tap one to copy it.
-- **Launch** builds the tree and keeps it on in the background, like
-  `launch --start`. Otherwise it is on only while a command or daemon runs. A
-  restart of the phone turns it off.
-- **Terminate** stops everything in the tree.
-- **Clear output** forgets the commands that have ended.
-- **Android inside** can be changed while the tree is off. Without it, the
-  app starts the tree with `--no-android`.
-- **Upgrade launcher** appears for a tree made by another version of DCAU.
-- **Configure again** runs `launch --configure`.
+  While the tree is off, **Android inside** chooses whether the app starts it
+  with `--no-android`.
+- **Upgrade** appears for a tree made by another version of DCAU. It does the
+  same as [install/upgrade.sh](#upgrade).
 - **Back up** writes `Download/NAME-YYYYMMDD-HHMMSS.tar.gz`. The tree must
   be off, and the app offers to terminate it.
 - **Delete** erases the tree with all its files.
 
-A tree started by DCAU 0.1 cannot be turned off from the app. Upgrade its
-launcher, then restart the phone. The app source and build script are in
+A tree started by DCAU 0.1 cannot be stopped from the app. Upgrade it, then
+restart the phone. The app source and build script are in
 [android](android/). It runs [install/device.sh](install/device.sh) as root.
 
 ### ADB
@@ -107,9 +107,9 @@ sh install/upgrade.sh /path/to/launch /data/local/chroot/debian
 ```
 
 Take `launch` from a release or build it. The previous launcher stays
-beside it as `launch.old`, or as `dcau` after an upgrade from 0.1. A
-running tree keeps its mounts until it stops. If you start DCAU by path, change `dcau` to
-`launch` after upgrading from 0.1.
+beside it as `launch.old`, or under its own name if that was `dcau` or
+`graft`. A running tree keeps its mounts until it stops. If you start DCAU by
+path, change the old name to `launch`.
 See [upgrades](spec/image.md#upgrades) for going back.
 
 ## Use

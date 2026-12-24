@@ -93,12 +93,6 @@ fi
 write() {
     printf '%s\n' "$2" | cmp -s "$1" - || printf '%s\n' "$2" > "$1"
 }
-# The launcher blocks new session keyrings, so Debian's PAM files can stay as
-# shipped. Undo the edits of DCAU 0.1 and of graft, its earlier name.
-for file in /etc/pam.d/*; do
-    if grep -Eq '^# (dcau|graft): ' "$file"; then sed -Ei 's/^# (dcau|graft): //' "$file"; fi
-done
-
 setting /etc/default/locale LANG LANG=C.UTF-8
 setting /etc/environment LANG LANG=C.UTF-8
 write /etc/profile.d/dcau-lang.sh 'export LANG=C.UTF-8'
@@ -114,15 +108,9 @@ mkdir -p /mnt/shared
 # Android commands by name. The launcher writes the script at each start.
 for name in am pm cmd svc getprop dumpsys logcat settings content screencap input wm; do
     link=/usr/local/bin/$name
-    case $(readlink "$link" || :) in
-        /run/android/run) ;;
-        /.dcau/android) ln -sfn /run/android/run "$link" ;; # DCAU 0.1
-        *) ln -s /run/android/run "$link" ;;
-    esac
+    # Replace a link that leads nowhere, but not a program the owner put there.
+    [ -e "$link" ] || ln -sfn /run/android/run "$link"
 done
-
-# DCAU 0.1 installed this script in the tree.
-rm -f /usr/local/sbin/dcau-configure
 
 # Maintenance must preserve the owner's password, DNS and SSH switch.
 [ "$first" = yes ] || exit 0

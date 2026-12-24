@@ -33,10 +33,31 @@ enter() { # change to an existing tree
 processes() {
     ls -l /proc/[0-9]*/root 2>/dev/null </dev/null | grep -c -- " -> $PWD/mnt\$" || :
 }
+# The generation of a tree, from the files beside rootfs:
+#   1  launcher graft, no payload.info
+#   2  launcher dcau (DCAU 0.1)
+#   3  launcher launch
+format=3
+format_of() {
+    value=$(sed -n 's/^FORMAT_VERSION=//p' payload.info 2>/dev/null) || :
+    case $value in
+        [1-9]) echo "$value" ;;
+        '') if [ -x launch ]; then echo 3; elif [ -x graft ]; then echo 1; else echo 0; fi ;;
+        *) echo 0 ;;
+    esac
+}
+# Runs in Debian and removes what launchers before format 3 needed there. The
+# new launcher blocks session keyrings, so PAM files can be as Debian ships
+# them. The owner's sudo and SSH settings stay. It can run again.
+migrate='set -eu
+for file in /etc/pam.d/*; do
+    if grep -Eq "^# (dcau|graft): " "$file"; then sed -Ei "s/^# (dcau|graft): //" "$file"; fi
+done
+rm -f /usr/local/sbin/dcau-configure /usr/local/sbin/graft-configure'
 state() {
     if [ -x launch ]; then
         ./launch --status </dev/null | sed -n 's/^STATE=//p'
-    elif [ -x dcau ] && [ -d rootfs/usr ]; then
+    elif [ -d rootfs/usr ] && case $(format_of) in 1|2) ;; *) false ;; esac; then
         if [ "$(processes)" = 0 ]; then echo old; else echo old-on; fi
     else
         echo unknown
@@ -56,6 +77,9 @@ describe() {
         grep -E '^(DCAU_VERSION|REVISION)=' payload.info || :
     fi
     awk -F: '$3 >= 1000 && $3 < 60000 { print "USER=" $1; exit }' rootfs/etc/passwd
+    for file in launch dcau graft; do
+        [ ! -x "$file" ] || { echo "LAUNCHER=$PWD/$file"; break; }
+    done
     [ "$now" = on ] || return 0
     ./launch --status </dev/null | grep -E '^(ANDROID|STARTED)=' || :
     sessions=$(./launch --list </dev/null | sed 1d)
@@ -169,7 +193,7 @@ install)
     mkdir -m 0700 "$trees/$1"
     cd "$trees/$1"
     # Only this new directory is removed when the archive is unusable.
-    if ! tar --numeric-owner -xpzf "$2" || [ ! -d rootfs/usr ] || { [ ! -f launch ] && [ ! -f dcau ]; }; then
+    if ! tar --numeric-owner -xpzf "$2" || [ ! -d rootfs/usr ] || [ "$(format_of)" = 0 ]; then
         cd "$trees"
         rm -rf "${trees:?}/$1"
         die "This is not a usable DCAU archive, or the phone is out of space"
@@ -182,7 +206,9 @@ resume)
 
 upgrade)
     cd "$1" 2>/dev/null || die "There is no installation in $1"
-    [ -d rootfs/usr ] && { [ -x launch ] || [ -x dcau ]; } || die "There is no installation in $1"
+    from=$(format_of)
+    [ -d rootfs/usr ] && [ "$from" != 0 ] || die "There is no installation in $1 that this version knows"
+    [ "$from" -le $format ] || die "$1 has format $from. Use a newer version of DCAU"
     # Configuring through a link would change another tree.
     [ ! -L rootfs ] || die "$1/rootfs is a symbolic link"
     if [ -n "$(ls -A rootfs/provision 2>/dev/null)" ] && [ ! -f rootfs/provision/complete ]; then
@@ -194,18 +220,22 @@ upgrade)
     chmod 0755 launch.new
     version=$(./launch.new --version </dev/null 2>/dev/null) || die "The new launcher does not run"
 
-    # A running tree keeps its mounts. DCAU 0.1 named its launcher dcau. It
-    # stays beside launch for going back.
+    # A running tree keeps its mounts. The previous launcher stays, as
+    # launch.old or under its own name.
+    rm -f launch.old
     if [ -e launch ]; then cp -p launch launch.old; fi
     if [ -e dcau.fstab ] && [ ! -e mount.fstab ]; then cp -p dcau.fstab mount.fstab; fi
     mv launch.new launch
-    if ! ./launch --configure </dev/null; then
+    # --configure checks the tree first, so a refusal leaves it unchanged.
+    if ! ./launch --configure </dev/null ||
+        ! { [ "$from" = $format ] || ./launch /bin/sh -c "$migrate" </dev/null; }; then
         if [ -e launch.old ]; then mv launch.old launch; else rm launch; fi
         die "Configuration failed. The previous launcher is back"
     fi
 
     # The Debian fields keep describing the tree as it was installed.
-    { [ ! -f payload.info ] || grep -vE '^(DCAU_VERSION|REVISION)=' payload.info || :
+    { [ ! -f payload.info ] || grep -vE '^(FORMAT_VERSION|DCAU_VERSION|REVISION)=' payload.info || :
+      echo "FORMAT_VERSION=$format"
       echo "$version"; } >payload.info.new
     chmod 0644 payload.info.new
     mv payload.info.new payload.info

@@ -69,11 +69,11 @@ sh device-test.sh /path/to/install/device.sh /path/to/dcau.tar.gz /path/to/launc
 
 Expect `device-verified`.
 
-## Upgrade from 0.1
+## Upgrade from an older format
 
-Run [upgrade.sh](upgrade.sh) with the new launcher inside a disposable
-**copy** of a 0.1 installation. It lists every file that changes and
-expects `upgrade-verified`.
+Run [upgrade.sh](upgrade.sh) inside a disposable **copy** of a tree with
+format 1 or 2, with the paths of `install/device.sh` and the new launcher. It
+lists every file that changes and expects `upgrade-verified`.
 
 ## Launcher timings
 

@@ -28,6 +28,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.Toolbar;
@@ -292,49 +293,28 @@ public class MainActivity extends Activity implements Console.Listener {
     }
 
     private void treeMenu(Menu menu, Tree tree) {
-        item(menu, "Info", () -> treeInfo(tree));
-        if (tree.on() || tree.off()) {
-            // Also offered while a command runs, so that the tree stays on after it.
-            if (tree.off() || !tree.started) item(menu, "Launch", () -> work("Launching…", () -> {
-                String android = (tree.on() ? tree.android : useAndroid(tree)) ? "yes" : "no";
-                Root.run(this, "start", tree.name, android);
-                return null;
-            }));
-            if (tree.on()) item(menu, "Terminate", () -> confirm("Terminate " + tree.name + "?",
-                    "Everything running in this tree is stopped.", "Terminate",
-                    () -> work("Terminating…", () -> {
-                        Root.run(this, "stop", tree.name);
-                        return null;
-                    })));
-            item(menu, "Clear output", () -> {
-                console.stop();
-                work("Clearing…", () -> {
-                    Root.run(this, "clear", tree.name);
-                    return null;
-                });
-            });
-            // A tree that is on keeps the choice it was started with.
-            MenuItem android = menu.add("Android inside");
-            android.setCheckable(true).setChecked(tree.on() ? tree.android : useAndroid(tree));
-            android.setEnabled(tree.off() && !busy).setOnMenuItemClickListener(i -> {
-                settings.edit().putBoolean("android:" + tree.name, !useAndroid(tree)).apply();
-                draw();
+        boolean ready = tree.on() || tree.off();
+        boolean busyTree = tree.state.equals("busy");
+        if (ready || busyTree) {
+            MenuItem power = menu.add(tree.off() ? "Launch" : "Terminate");
+            power.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+            power.setEnabled(!busy).setOnMenuItemClickListener(i -> {
+                if (tree.off()) {
+                    launch(tree);
+                } else {
+                    terminate(tree.name);
+                }
                 return true;
             });
         }
+        item(menu, "Info", () -> treeInfo(tree));
         boolean current = tree.version.equals(ownVersion) && tree.revision.equals(ownRevision);
-        if (tree.old() || (tree.on() || tree.off()) && !current) {
-            item(menu, "Upgrade launcher", () -> confirm("Upgrade the launcher of " + tree.name + "?",
-                    "This installs " + ownVersion + " (" + ownRevision + "). Debian and all files "
-                            + "in the tree are kept, and so is the current launcher. "
+        if (tree.old() || ready && !current) {
+            item(menu, "Upgrade", () -> confirm("Upgrade " + tree.name + "?",
+                    "This installs launcher " + ownVersion + " (" + ownRevision + "). Debian, your files "
+                            + "and settings are kept, and so is the current launcher. "
                             + "Programs that are running continue.",
                     "Upgrade", () -> upgrade(tree)));
-        }
-        if (tree.on() || tree.off()) {
-            item(menu, "Configure again", () -> work("Configuring…", () -> {
-                Root.run(this, "configure", tree.name);
-                return "Configured " + tree.name;
-            }));
         }
         if (tree.on()) {
             item(menu, "Back up", () -> confirm("Terminate " + tree.name + " and back it up?",
@@ -343,10 +323,45 @@ public class MainActivity extends Activity implements Console.Listener {
         } else if (tree.off() || tree.state.equals("old")) {
             item(menu, "Back up", () -> backup(tree));
         }
-        if (tree.on() || tree.off() || tree.unfinished() || tree.state.equals("old")) {
+        if (ready || tree.unfinished() || tree.state.equals("old")) {
             item(menu, "Delete", () -> confirmDelete(tree));
         }
-        item(menu, "Refresh", this::refresh);
+    }
+
+    private void launch(Tree tree) {
+        String android = useAndroid(tree) ? "yes" : "no";
+        work("Launching…", () -> {
+            Root.run(this, "start", tree.name, android);
+            return null;
+        });
+    }
+
+    /** Asks only when something would be lost. */
+    private void terminate(String name) {
+        Runnable stop = () -> work("Terminating…", () -> {
+            Root.run(this, "stop", name);
+            return null;
+        });
+        work("Reading the tree…", () -> null, () -> {
+            Tree now = current();
+            if (now == null || now.off()) return;
+            if (now.on() && now.workloads == 0) {
+                stop.run();
+            } else {
+                confirm("Terminate " + name + "?",
+                        now.workloads > 1 ? now.workloads + " commands or daemons are stopped."
+                                : "What runs in this tree is stopped.", "Terminate", stop);
+            }
+        });
+    }
+
+    private void clear(Tree tree) {
+        console.stop();
+        input.setText("");
+        work("Clearing…", () -> {
+            Root.run(this, "clear", tree.name);
+            return null;
+        });
     }
 
     private ScrollView scroll(View view) {
@@ -401,8 +416,8 @@ public class MainActivity extends Activity implements Console.Listener {
             place.leftMargin = dp(16);
             page.addView(resume, place);
         } else if (tree.old()) {
-            page.addView(text("Upgrade the launcher from the menu to send commands."
-                    + (tree.state.equals("old-on") ? " DCAU 0.1 started this tree and cannot stop it. "
+            page.addView(text("Upgrade this tree from the menu to launch it and send commands."
+                    + (tree.state.equals("old-on") ? " The launcher that started it cannot stop it. "
                     + "Restart the phone to turn it off." : "")));
         } else if (tree.state.equals("unknown")) {
             page.addView(text("This directory has a rootfs but no launcher that the app knows. "
@@ -452,6 +467,10 @@ public class MainActivity extends Activity implements Console.Listener {
         Tree tree = current();
         String command = input.getText().toString().trim();
         if (tree == null || command.isEmpty() || !send.isEnabled()) return;
+        if (command.equals("clear")) {
+            clear(tree);
+            return;
+        }
         String android = (tree.on() ? tree.android : useAndroid(tree)) ? "yes" : "no";
         EditText field = input;
         Button button = send;
@@ -482,7 +501,6 @@ public class MainActivity extends Activity implements Console.Listener {
         Tree tree = current();
         if (tree == null || tree.on() == on || !tree.on() && !tree.off()) return;
         tree.state = on ? "on" : "off";
-        tree.started = false;
         // Sending a command turns a tree on with this choice.
         if (on) tree.android = useAndroid(tree);
         draw();
@@ -530,10 +548,11 @@ public class MainActivity extends Activity implements Console.Listener {
     private void showTree(Tree tree) {
         LinearLayout rows = Views.column(this);
         detail(rows, "su", listing.su);
-        if (!tree.state.equals("unknown")) detail(rows, "Launcher", tree.launcher());
+        if (!tree.launcher.isEmpty()) detail(rows, "Launcher", tree.launcher);
         detail(rows, "Rootfs", tree.path() + "/rootfs");
-        if (!tree.state.equals("unknown") && !tree.unfinished()) {
-            String launcher = tree.launcher();
+        // The launcher of the first format always starts /data/local/chroot/debian.
+        if (!tree.launcher.isEmpty() && !tree.launcher.endsWith("/graft") && !tree.unfinished()) {
+            String launcher = tree.launcher;
             if (tree.off() && !useAndroid(tree) || tree.on() && !tree.android) launcher += " --no-android";
             detail(rows, "Shell", "su -c '" + launcher
                     + (tree.user.isEmpty() ? "" : " runuser -l " + tree.user) + "'");
@@ -544,6 +563,18 @@ public class MainActivity extends Activity implements Console.Listener {
             versions += ", DCAU " + tree.version + " (" + tree.revision + ")";
         }
         detail(rows, "Version", versions);
+        if (tree.on() || tree.off()) {
+            Switch android = new Switch(this);
+            android.setText(tree.on() ? "Android inside (terminate the tree to change)" : "Android inside");
+            android.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            android.setPadding(dp(20), dp(12), dp(20), dp(12));
+            // A tree that is on keeps the choice it was started with.
+            android.setChecked(tree.on() ? tree.android : useAndroid(tree));
+            android.setEnabled(tree.off());
+            android.setOnCheckedChangeListener((view, on) ->
+                    settings.edit().putBoolean("android:" + tree.name, on).apply());
+            rows.addView(android);
+        }
         info(tree.name, rows);
     }
 
