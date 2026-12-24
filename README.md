@@ -1,3 +1,5 @@
+<img src="android/icon.svg" width="96" alt="">
+
 # Debian Chroot-Android Unified Userspace (DCAU)
 
 DCAU runs Debian 13 arm64 on a rooted Android phone. The native `launch`
@@ -14,8 +16,8 @@ use Android commands such as `am`, `pm` and `dumpsys`.
 - **Tree build:** an arm64 Debian or Ubuntu host with root and internet access.
 - **Install from a computer:** ADB (`adb` or `adb.exe`).
 
-DCAU was tested on the LG G8 (Android 14). Version 0.1 also ran on the
-Samsung Galaxy S21 FE (Android 15).
+Version 0.2 was tested on the LG G8 (LineageOS 21, Android 14) only. Version
+0.1 also ran on the Samsung Galaxy S21 FE (Android 15).
 
 ## Build
 
@@ -169,3 +171,9 @@ See [device tests and launcher timings](tests/README.md) for verification.
 ## License
 
 [GPL-3.0](LICENSE).
+
+The robot in the app icon is modified from work created and
+[shared by Google](https://developer.android.com/distribute/marketing-tools/brand-guidelines)
+and used according to terms described in the
+[Creative Commons 3.0 Attribution License](https://creativecommons.org/licenses/by/3.0/).
+DCAU is not affiliated with Google, LineageOS or Debian.

@@ -86,7 +86,7 @@ ok "start keeps the tree on" '[ $rc = 0 ] && [ $(status STATE) = on ] && [ $(sta
 ./launch sh -c 'echo kept >/tmp/mark'
 ok "start again changes nothing" './launch --start && [ $(./launch --list | sed 1d | wc -l) = 1 ] && [ "$(./launch cat /tmp/mark)" = kept ]'
 ok "it does not hold the caller" '[ "$(./launch --start; echo done)" = done ]'
-h=$(pgrep -f '^./launch --start')
+h=$(cat $G/*/cgroup.procs)
 ok "it keeps only its lock open" '[ "$(ls /proc/$h/fd | wc -l)" = 4 ]'
 ok "it is a session" './launch --stop $(./launch --list | sed -n "s/	.*--start$//p") && [ $(state) = off ]'
 start sleep 7801; settle
