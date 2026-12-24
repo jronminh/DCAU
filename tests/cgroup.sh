@@ -79,6 +79,30 @@ ok "a private namespace is not joined" '[ -n "$(pgrep -f "^sleep 7502")" ] && [ 
 ./launch --stop
 ok "off again, with a new /tmp" '[ $(state) = off ] && ! ./launch test -e /tmp/mark'
 
+# A tree without a command.
+status() { ./launch --status | sed -n "s/^$1=//p"; }
+timed ./launch --start; echo "start: $ms ms"
+ok "start keeps the tree on" '[ $rc = 0 ] && [ $(status STATE) = on ] && [ $(status STARTED) = yes ]'
+./launch sh -c 'echo kept >/tmp/mark'
+ok "start again changes nothing" './launch --start && [ $(./launch --list | sed 1d | wc -l) = 1 ] && [ "$(./launch cat /tmp/mark)" = kept ]'
+ok "it does not hold the caller" '[ "$(./launch --start; echo done)" = done ]'
+h=$(pgrep -f '^./launch --start')
+ok "it keeps only its lock open" '[ "$(ls /proc/$h/fd | wc -l)" = 4 ]'
+ok "it is a session" './launch --stop $(./launch --list | sed -n "s/	.*--start$//p") && [ $(state) = off ]'
+start sleep 7801; settle
+ok "a running tree is not started" '[ $(status STARTED) = no ]'
+./launch sh -c 'echo mine >/tmp/mark'; ./launch --start
+./launch --stop $(sed -n 's,^0::/chroot/[^/]*/,,p' /proc/$(pgrep -f '^sleep 7801')/cgroup)
+ok "start works while on" '[ $(status STARTED) = yes ] && [ "$(./launch cat /tmp/mark)" = mine ]'
+./launch --stop
+ok "stop ends it" '[ $(state) = off ]'
+./launch --no-android --start
+ok "start without Android" '[ $(status ANDROID) = no ] && [ $(status STARTED) = yes ]'
+./launch --stop
+i=0; while [ $i -lt 10 ]; do ./launch --start & i=$((i + 1)); done; wait
+ok "10 parallel starts leave one" '[ $(./launch --list | sed 1d | wc -l) = 1 ]'
+./launch --stop
+
 # Another installation with the same Debian files keeps its own processes.
 other=$PWD-other; mkdir -m 700 "$other" && cp launch "$other/" && ln -s "$PWD/rootfs" "$other/rootfs"
 start sleep 7601; "$other/launch" sleep 7602 </dev/null >/dev/null 2>&1 & settle

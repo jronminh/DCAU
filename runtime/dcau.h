@@ -27,5 +27,9 @@ const char *provision_state(void);
 void provision(const char *rootfs, const char *root);
 _Noreturn void configure(const char *root, int first);
 
+int started(int root);
+void start_provision(const char *rootfs, const char *root);
+_Noreturn void start(const char *root);
+
 void assemble(const char *base, const char *rootfs, const char *root, int android);
 _Noreturn void enter(const char *root, char *const argv[]);

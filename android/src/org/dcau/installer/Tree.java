@@ -26,6 +26,8 @@ final class Tree {
     String revision = "";
     String user = "";
     boolean android;
+    /** Kept on by "launch --start". */
+    boolean started;
     final List<String> ssh = new ArrayList<>();
 
     private Tree(String name) {
@@ -123,6 +125,9 @@ final class Tree {
                 break;
             case "ANDROID":
                 android = value.equals("yes");
+                break;
+            case "STARTED":
+                started = value.equals("yes");
                 break;
             case "SSH":
                 ssh.add(value);

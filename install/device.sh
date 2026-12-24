@@ -8,6 +8,7 @@
 #   send NAME yes|no COMMAND    start COMMAND and print its ID, yes = with Android
 #   watch NAME                  report commands and their output until input ends
 #   clear NAME                  forget commands that have ended
+#   start NAME yes|no           build the tree and keep it on, yes = with Android
 #   stop NAME [ID]
 #   configure NAME
 #   backup NAME                 write a .tar.gz to standard output
@@ -56,7 +57,7 @@ describe() {
     fi
     awk -F: '$3 >= 1000 && $3 < 60000 { print "USER=" $1; exit }' rootfs/etc/passwd
     [ "$now" = on ] || return 0
-    ./launch --status </dev/null | grep '^ANDROID=' || :
+    ./launch --status </dev/null | grep -E '^(ANDROID|STARTED)=' || :
     sessions=$(./launch --list </dev/null | sed 1d)
     [ -z "$sessions" ] || echo "$sessions" | sed 's/^/SESSION=/'
     # Addresses where an sshd of this tree listens.
@@ -247,6 +248,10 @@ watch)
 clear)
     enter "$1"
     forget 0 ;;
+
+start)
+    enter "$1"
+    if [ "$2" = no ]; then ./launch --no-android --start </dev/null; else ./launch --start </dev/null; fi ;;
 
 stop)
     enter "$1"

@@ -15,7 +15,7 @@ The launcher resolves the [installation](location.md) and enters its own
   tree and runs the command there.
 
 A lock on the installation directory lets one launcher build while others
-wait to join. No resident launcher remains.
+wait to join. No resident launcher remains, except after `--start`.
 
 ## Trees and sessions
 
@@ -28,9 +28,18 @@ installation directory, and one below it per invocation.
 ```
 
 The tree is on while its cgroup has processes in the tree's mounts. It
-turns off when the last one exits, and the kernel releases the mounts. To
-keep a tree on, run something in it that stays. Give installations
-different directory names, because equal names share a cgroup.
+turns off when the last one exits, and the kernel releases the mounts. A
+daemon keeps its tree on.
+
+`--start` builds the tree without a command and leaves one idle process in
+[start.c](../runtime/start.c), because the kernel drops mounts that no
+process uses. It can run at any time: on a tree that is on it adds only this
+process, and it does nothing if the process is there. The process is a
+session, which `--stop` ends with the rest. It holds a lock on `/run/tree`,
+from which `--status` reads `STARTED`.
+
+Give installations different directory names, because equal names share a
+cgroup.
 
 A session ID is the launcher's PID, with a suffix if an older session still
 uses that number. Children stay in the group, including daemons that start
@@ -45,7 +54,7 @@ Android and stay outside.
 | `installing` | First use is running |
 | `incomplete` | First use was interrupted. The next invocation resumes it. |
 | `off` | Installed, no processes |
-| `on` | Running. `ANDROID=yes` or `no` tells the [kind](tree-layout.md#without-android). |
+| `on` | Running. `ANDROID=yes` or `no` tells the [kind](tree-layout.md#without-android), `STARTED=yes` or `no` whether `--start` keeps it on. |
 | `busy` | Processes remain, but none that a new invocation could join |
 
 `--stop` stops the whole tree and `--stop ID` one session. Both send

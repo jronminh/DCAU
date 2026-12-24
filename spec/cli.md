@@ -10,6 +10,7 @@ select the Debian tree.
 | `./launch --help` | Print usage and exit before inspecting the payload or creating mounts. |
 | `./launch --version` | Print the version and revision as `payload.info` fields. |
 | `./launch --status` | Print the [state](lifecycle.md#trees-and-sessions) of this tree as `KEY=value` lines. |
+| `./launch [--no-android] --start` | Build the tree and [keep it on](lifecycle.md#trees-and-sessions) without running a command. |
 | `./launch --list` | List this tree's sessions with their ID, process count and first command, separated by tabs. |
 | `./launch --stop [ID]` | Stop the tree, or only one session. |
 | `./launch --configure` | Check and repair [DCAU's settings](image.md#configuration) in Debian. |
@@ -21,7 +22,7 @@ select the Debian tree.
 Options must come first. For every invocation that builds a tree, [first-use provisioning](image.md#payload-and-first-use)
 takes precedence over the requested program. The installer exits after
 setup. The next invocation removes the completed provisioning area and
-executes its own command.
+executes its own command. `--start` does both steps in one invocation.
 
 Use `./launch sh -c '...'` when the command needs shell syntax inside Debian.
 The launcher itself does not interpret pipes, redirects or variables.

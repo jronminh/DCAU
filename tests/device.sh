@@ -38,8 +38,11 @@ mkdir $D/dcau-test-l; ln -s $D/$b/rootfs $D/dcau-test-l/rootfs; cp "$launch" $D/
 ok "a linked rootfs is refused" '! do_ upgrade $D/dcau-test-l "$launch" $(sha256sum <"$launch" | cut -d" " -f1) 2>/dev/null && ! do_ configure dcau-test-l 2>/dev/null && ! do_ list | grep -q dcau-test-l'
 rm -r $D/dcau-test-l
 ok "delete one" 'do_ delete $b && [ ! -e $D/$b ] && [ -d $D/$a/rootfs/usr ]'
+ok "start" 'do_ start $a no && [ "$(field $a STATE)$(field $a ANDROID)$(field $a STARTED)" = onnoyes ] && do_ stop $a && [ "$(field $a STATE)" = off ]'
 mkdir $D/$a/rootfs/provision; touch $D/$a/rootfs/provision/new
 ok "resume" '[ "$(field $a STATE)" = new ] && do_ resume $a >/dev/null && [ "$(field $a STATE)" = off ]'
+touch $D/$a/rootfs/provision/new 2>/dev/null || { mkdir $D/$a/rootfs/provision; touch $D/$a/rootfs/provision/new; }
+ok "start finishes an installation" 'do_ start $a yes >/dev/null && [ "$(field $a STATE)$(field $a STARTED)" = onyes ] && do_ stop $a && [ ! -e $D/$a/rootfs/provision ]'
 do_ delete $a
 ok "other trees are untouched" '[ "$(ls "$D")" = "$others" ]'
 rm -f junk out id 1 2 backup.tar.gz

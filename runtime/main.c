@@ -34,8 +34,9 @@ static int status(const char *tree, const char *rootfs)
     const char *state = provision_state();
     int inside = -1;
     if (!state && tree_find(tree, rootfs, &inside) >= 0)
-        printf("STATE=on\nANDROID=%s\n",
-               faccessat(inside, "run/android", F_OK, 0) ? "no" : "yes");
+        printf("STATE=on\nANDROID=%s\nSTARTED=%s\n",
+               faccessat(inside, "run/android", F_OK, 0) ? "no" : "yes",
+               started(inside) ? "yes" : "no");
     else
         printf("STATE=%s\n", state ? state : tree_populated(tree) ? "busy" : "off");
     return 0;
@@ -46,6 +47,8 @@ int main(int argc, char **argv)
     if (argc > 1 && !strcmp(argv[1], "--help")) {
         puts("Usage: launch [--no-android] [COMMAND [ARG...]] (default: /bin/sh as root)\n"
              "       --no-android      Leave out Android's partitions, commands and storage.\n"
+             "       launch [--no-android] --start\n"
+             "                           Build the tree and keep it on without a command.\n"
              "       launch --status     Print whether the tree is installed and running.\n"
              "       launch --list       List the tree's sessions.\n"
              "       launch --stop [ID]  Stop the tree, or one session.\n"
@@ -68,6 +71,9 @@ int main(int argc, char **argv)
         ++argv;
         --argc;
     }
+    int only_start = argc > 1 && !strcmp(argv[1], "--start");
+    if (only_start && argc != 2)
+        errx(2, "usage: launch [--no-android] --start");
 
     char base[PATH_MAX], rootfs[PATH_MAX], root[PATH_MAX];
     ssize_t n = readlink("/proc/self/exe", base, sizeof base);
@@ -107,6 +113,10 @@ int main(int argc, char **argv)
     int lock = open(".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (lock < 0 || flock(lock, LOCK_EX))
         err(1, "lock %s", base);
+    if (mkdir(root, 0755) && errno != EEXIST)
+        err(1, "mkdir %s", root);
+    if (only_start && provision_state())
+        start_provision(rootfs, root);
     char *shell[] = {"/bin/sh", NULL};
     char **command = argc > 1 ? argv + 1 : shell;
     int inside, ns = provision_state() ? -1 : tree_find(tree, rootfs, &inside);
@@ -117,15 +127,17 @@ int main(int argc, char **argv)
             err(1, "join %s", tree);
         if (maintain)
             configure(".", 0);
+        if (only_start)
+            start(".");
         enter(".", command);
     }
     isolate();
-    if (mkdir(root, 0755) && errno != EEXIST)
-        err(1, "mkdir %s", root);
     provision(rootfs, root);
 
     assemble(base, rootfs, root, android);
     if (maintain)
         configure(root, 0);
+    if (only_start)
+        start(root);
     enter(root, command);
 }

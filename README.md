@@ -64,17 +64,17 @@ menu:
 
 - **Info** has the paths of `su`, the launcher and the rootfs, a command that
   opens a shell, and the SSH address while `sshd` runs. Tap one to copy it.
-- **Turn on** keeps the tree on in the background with `sleep infinity`.
-  Otherwise it is on only while a command or daemon runs. A restart of the
-  phone turns it off.
-- **Turn off** stops everything in the tree.
+- **Launch** builds the tree and keeps it on in the background, like
+  `launch --start`. Otherwise it is on only while a command or daemon runs. A
+  restart of the phone turns it off.
+- **Terminate** stops everything in the tree.
 - **Clear output** forgets the commands that have ended.
 - **Android inside** can be changed while the tree is off. Without it, the
   app starts the tree with `--no-android`.
 - **Upgrade launcher** appears for a tree made by another version of DCAU.
 - **Configure again** runs `launch --configure`.
 - **Back up** writes `Download/NAME-YYYYMMDD-HHMMSS.tar.gz`. The tree must
-  be off, and the app offers to turn it off.
+  be off, and the app offers to terminate it.
 - **Delete** erases the tree with all its files.
 
 A tree started by DCAU 0.1 cannot be turned off from the app. Upgrade its

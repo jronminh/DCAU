@@ -294,17 +294,18 @@ public class MainActivity extends Activity implements Console.Listener {
     private void treeMenu(Menu menu, Tree tree) {
         item(menu, "Info", () -> treeInfo(tree));
         if (tree.on() || tree.off()) {
-            if (tree.on()) item(menu, "Turn off", () -> confirm("Turn off " + tree.name + "?",
-                    "Everything running in this tree is stopped.", "Turn off",
-                    () -> work("Turning off…", () -> {
+            // Also offered while a command runs, so that the tree stays on after it.
+            if (tree.off() || !tree.started) item(menu, "Launch", () -> work("Launching…", () -> {
+                String android = (tree.on() ? tree.android : useAndroid(tree)) ? "yes" : "no";
+                Root.run(this, "start", tree.name, android);
+                return null;
+            }));
+            if (tree.on()) item(menu, "Terminate", () -> confirm("Terminate " + tree.name + "?",
+                    "Everything running in this tree is stopped.", "Terminate",
+                    () -> work("Terminating…", () -> {
                         Root.run(this, "stop", tree.name);
                         return null;
                     })));
-            // A tree is on while something runs in it.
-            if (tree.off()) item(menu, "Turn on", () -> work("Turning on…", () -> {
-                Root.run(this, "send", tree.name, useAndroid(tree) ? "yes" : "no", "exec sleep infinity");
-                return null;
-            }));
             item(menu, "Clear output", () -> {
                 console.stop();
                 work("Clearing…", () -> {
@@ -336,9 +337,9 @@ public class MainActivity extends Activity implements Console.Listener {
             }));
         }
         if (tree.on()) {
-            item(menu, "Back up", () -> confirm("Turn off " + tree.name + " and back it up?",
+            item(menu, "Back up", () -> confirm("Terminate " + tree.name + " and back it up?",
                     "Everything running in this tree is stopped first.",
-                    "Turn off and back up", () -> backup(tree)));
+                    "Terminate and back up", () -> backup(tree)));
         } else if (tree.off() || tree.state.equals("old")) {
             item(menu, "Back up", () -> backup(tree));
         }
@@ -481,6 +482,7 @@ public class MainActivity extends Activity implements Console.Listener {
         Tree tree = current();
         if (tree == null || tree.on() == on || !tree.on() && !tree.off()) return;
         tree.state = on ? "on" : "off";
+        tree.started = false;
         // Sending a command turns a tree on with this choice.
         if (on) tree.android = useAndroid(tree);
         draw();
