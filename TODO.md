@@ -23,10 +23,10 @@ the hotfix 0.2.1. Not pushed or released yet.
 
 ### Before a release
 
-- [ ] Decide how versions compare. `0.3.0-dev` and `0.3.0` count as equal, so a
-  tree of the dev version would never be upgraded to the final one.
-- [ ] `.github/workflows/release.yml` marks every tag as the latest release. A
-  dev version should be a pre-release.
+- [x] Let `0.3.0-dev` count as older than `0.3.0`, in `upgrade.sh` and
+  `Tree.java`. Checked by `tests/device.sh`.
+- [x] Publish tags with a suffix as pre-releases. The workflow has not run yet.
+- [ ] Release the hotfix 0.2.1 from the branch `hotfix/0.2.1` first.
 - [ ] Build the launcher, payload and APK of this version in the workflow. All
   tests so far used the launcher and payload of 0.2.0.
 - [ ] Run `tests/` with that build on a phone, and install the APK over 0.2.0.

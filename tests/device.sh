@@ -59,6 +59,16 @@ ok "a damaged launcher is refused" 'do_ upgrade $b "$PWD/junk" $(sum_of "$launch
 ok "an older version is upgraded" 'do_ upgrade $b "$launch" $(sum_of "$launch") >/dev/null && cmp $D/$b/launch "$launch" && [ -e $D/$b/launch.old ] && grep -qx "DCAU_VERSION=$own" $D/$b/payload.info'
 version 0.1.9
 ok "an interrupted upgrade runs again" 'do_ upgrade $b "$launch" $(sum_of "$launch") >/dev/null && ! cmp -s $D/$b/launch.old "$launch" && grep -qx "DCAU_VERSION=$own" $D/$b/payload.info'
+# A version ending in -dev comes just before the same version without it.
+case $own in
+    *-dev)
+        version ${own%-dev}
+        ok "a final version is newer than its dev version" 'do_ upgrade $b "$launch" $(sum_of "$launch") 2>&1 | grep -q "is newer than"'
+        version $own ;;
+    *)
+        version $own-dev
+        ok "a dev version is upgraded to the final one" 'do_ upgrade $b "$launch" $(sum_of "$launch") >/dev/null && grep -qx "DCAU_VERSION=$own" $D/$b/payload.info' ;;
+esac
 mv $D/$b/payload.info info
 ok "a tree without payload.info is refused" 'do_ upgrade $b "$launch" $(sum_of "$launch") 2>&1 | grep -q "has no payload.info"'
 mv info $D/$b/payload.info

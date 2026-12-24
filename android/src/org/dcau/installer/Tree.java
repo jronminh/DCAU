@@ -81,7 +81,7 @@ final class Tree {
         return Root.quote(PARENT + name + "/launch") + " " + Root.command(arguments);
     }
 
-    /** Compares like upgrade.sh and android/build.sh: 0.2.1-dev is 201. */
+    /** Compares like upgrade.sh: 0.3.0-dev comes just before 0.3.0. */
     static int number(String version) {
         String[] parts = version.split("[.-]");
         int number = 0;
@@ -94,7 +94,7 @@ final class Tree {
             }
             number = number * 100 + part;
         }
-        return number;
+        return number * 2 + (parts.length < 4 ? 1 : 0);
     }
 
     String stateText() {

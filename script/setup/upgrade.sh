@@ -15,7 +15,8 @@ done
 rm -f /usr/local/sbin/dcau-configure'
 
 version_in() { sed -n 's/^DCAU_VERSION=//p'; }
-number() { echo "$1" | awk -F'[.-]' '{ print $1 * 10000 + $2 * 100 + $3 }'; } # as in android/build.sh
+# A version with a suffix, such as 0.3.0-dev, comes just before the one without.
+number() { echo "$1" | awk -F'[.-]' '{ print ($1 * 10000 + $2 * 100 + $3) * 2 + (NF < 4) }'; }
 
 case $1 in
     ''|[!a-zA-Z0-9]*|*[!a-zA-Z0-9._-]*|*.patch) die "Invalid name: $1" ;;

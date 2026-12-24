@@ -69,6 +69,9 @@ The app and [adb/upgrade.sh](../adb/upgrade.sh) run
 | Same version | Left alone |
 | Newer, or without `payload.info` | Refused |
 
+A version with a suffix, such as `0.3.0-dev`, comes just before the same version
+without it.
+
 It replaces `launch` by rename and runs `./launch --configure`, which checks
 the tree before it changes anything. Then it removes what DCAU 0.1 needed in
 Debian: changes to PAM files and the old configuration script. It copies
