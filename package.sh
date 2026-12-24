@@ -10,7 +10,7 @@ root=$work/rootfs
 
 # Build the Android launcher independently of Debian.
 cc=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang
-"$cc" -Os -Wall -Wextra -Werror "$here"/runtime/*.c -o "$work/dcau"
+"$cc" -Os -Wall -Wextra -Werror -Wa,-I"$here" "$here"/runtime/*.c -o "$work/dcau"
 chmod 0755 "$work/dcau"
 
 sh "$here/image/build.sh" "$root"

@@ -1,12 +1,14 @@
-#!/bin/sh
+# Built into dcau: "dcau --configure" and the first run execute it in Debian.
+# Every step can run again. Only --first-install sets the password, DNS and SSH.
 set -eu
+export HOME=/root LANG=C.UTF-8 DEBIAN_FRONTEND=noninteractive
 umask 022
 die() { echo "configure: $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "run as root inside Debian"
 case $#:${1-} in
     0:) first=no ;;
     1:--first-install) first=yes ;;
-    *) die "usage: dcau-configure [--first-install]" ;;
+    *) die "unexpected arguments" ;;
 esac
 # Check both directions before making changes to an existing installation.
 account=$(getent passwd user || :)
@@ -92,9 +94,9 @@ write() {
     printf '%s\n' "$2" | cmp -s "$1" - || printf '%s\n' "$2" > "$1"
 }
 # The launcher blocks new session keyrings, so Debian's PAM files can stay as
-# shipped. Undo the edits of DCAU 0.1.
+# shipped. Undo the edits of DCAU 0.1 and of graft, its earlier name.
 for file in /etc/pam.d/*; do
-    if grep -q '^# dcau: ' "$file"; then sed -i 's/^# dcau: //' "$file"; fi
+    if grep -Eq '^# (dcau|graft): ' "$file"; then sed -Ei 's/^# (dcau|graft): //' "$file"; fi
 done
 
 setting /etc/default/locale LANG LANG=C.UTF-8
@@ -115,6 +117,9 @@ for name in am pm cmd svc getprop dumpsys logcat settings content screencap inpu
     [ "$(readlink "$link" || :)" = /.dcau/android ] || ln -s /.dcau/android "$link"
 done
 
+# DCAU 0.1 installed this script in the tree.
+rm -f /usr/local/sbin/dcau-configure
+
 # Maintenance must preserve the owner's password, DNS and SSH switch.
 [ "$first" = yes ] || exit 0
 if [ -L /etc/service/ssh ]; then unlink /etc/service/ssh; fi
@@ -130,3 +135,5 @@ PasswordAuthentication yes
 PubkeyAuthentication yes
 KbdInteractiveAuthentication no'
 if command -v sshd >/dev/null; then mkdir -p /run/sshd; sshd -t; fi
+tr -d - </provision/uuid >/etc/machine-id
+touch /provision/complete

@@ -24,9 +24,8 @@ tool/usr/sbin/debootstrap --foreign --arch=arm64 --variant=minbase \
   --keyring=/usr/share/keyrings/debian-archive-keyring.gpg \
   trixie "$root" https://deb.debian.org/debian
 
-# Prepare the payload for first use. The installer is temporary.
-# dcau-configure stays available for maintenance.
-install -D -m 0755 "$HERE/configure" "$root/usr/local/sbin/dcau-configure"
-install -D -m 0755 "$HERE/provision.sh" "$root/provision/install"
+# The launcher configures the tree on first use while this directory has content.
+mkdir "$root/provision"
+touch "$root/provision/new"
 # debootstrap copies these from the host.
 rm -f "$root/etc/resolv.conf" "$root/etc/hostname"

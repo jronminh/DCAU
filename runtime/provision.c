@@ -14,6 +14,18 @@
 
 #define AREA "rootfs/provision"
 
+__asm__(".section .rodata\n"
+        "configure_script: .incbin \"runtime/configure.sh\"\n"
+        ".byte 0\n"
+        ".previous\n");
+extern const char configure_script[];
+
+_Noreturn void configure(const char *root, int first)
+{
+    enter(root, (char *[]) {"/bin/sh", "-c", (char *)configure_script, "dcau-configure",
+                            first ? "--first-install" : NULL, NULL});
+}
+
 static int exists(const char *path)
 {
     if (!access(path, F_OK))
@@ -81,8 +93,6 @@ void provision(const char *rootfs, const char *root)
         return;
     }
 
-    if (access(AREA "/install", X_OK))
-        err(1, AREA "/install");
     int resume = mkdir(AREA "/started", 0755) != 0;
     if (resume && errno != EEXIST)
         err(1, "start installation");
@@ -102,5 +112,8 @@ void provision(const char *rootfs, const char *root)
         err(1, "mount installation /dev");
     if (mount("proc", "mnt/proc", "proc", 0, NULL))
         err(1, "mount installation /proc");
-    enter(root, (char *[]) {"/provision/install", NULL});
+    // The image build supplies its own step to finish the tree.
+    if (exists(AREA "/install"))
+        enter(root, (char *[]) {"/provision/install", NULL});
+    configure(root, 1);
 }
