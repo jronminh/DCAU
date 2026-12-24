@@ -16,5 +16,9 @@ void android_commands(void);
 void storage_links(void);
 void attach_storage(const char *root);
 
+void session_join(void);
+void session_list(void);
+int session_stop(const char *id);
+
 void assemble(const char *base, const char *rootfs, const char *root);
 _Noreturn void enter(const char *root, char *const argv[]);

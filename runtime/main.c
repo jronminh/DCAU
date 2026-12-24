@@ -71,8 +71,19 @@ int main(int argc, char **argv)
 {
     if (argc > 1 && !strcmp(argv[1], "--help")) {
         puts("Usage: dcau [COMMAND [ARG...]] (default: /bin/sh as root)\n"
+             "       dcau --list     List running sessions.\n"
+             "       dcau --stop ID  Stop one session.\n"
              "First use installs the payload and exits without running COMMAND.");
         return 0;
+    }
+    if (argc > 1 && !strcmp(argv[1], "--list")) {
+        session_list();
+        return 0;
+    }
+    if (argc > 1 && !strcmp(argv[1], "--stop")) {
+        if (argc != 3)
+            errx(2, "usage: dcau --stop ID (see dcau --list)");
+        return session_stop(argv[2]);
     }
 
     char base[PATH_MAX], rootfs[PATH_MAX], root[PATH_MAX];
@@ -97,6 +108,7 @@ int main(int argc, char **argv)
         nftw("rootfs/provision", cleanup, 8, FTW_DEPTH | FTW_PHYS))
         err(1, "clean up provisioning");
 
+    session_join();
     isolate();
     if (mkdir(root, 0755) && errno != EEXIST)
         err(1, "mkdir %s", root);
