@@ -16,8 +16,10 @@ only when a program needs it.
 - Keep DCAU in the launcher and leave the tree to Debian and its owner.
 - Use stock Debian packages. Provision accounts, services and package
   settings inside the [Debian image](image.md).
-- Give each invocation its own [mount layout](tree-layout.md) and hand
-  control directly to the requested program.
+- Give each running tree one [mount layout](tree-layout.md) and one cgroup.
+  Hand control directly to the requested program.
+- Provide the means to start, inspect and stop a tree. When to do so is
+  for the app, scripts or the owner to decide.
 - Keep both [hardware access paths](hardware.md) available. Prefer Android
   services when the framework already coordinates access to a device.
 

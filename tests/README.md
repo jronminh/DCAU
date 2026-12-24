@@ -38,12 +38,12 @@ line 2 errors for invalid entries and checks that no workload ran.
 
 Run these in the Android root shell from the same installation.
 
-- [cgroup.sh](cgroup.sh) checks `--list` and `--stop`, including daemons,
-  processes that ignore signals and sessions that keep forking. It takes
-  about 30 seconds and **stops every running session**. Expect
+- [cgroup.sh](cgroup.sh) checks `--status`, `--list` and `--stop`, joining a
+  running tree, daemons, and processes that ignore signals or keep forking.
+  It takes about 40 seconds and **stops everything in the tree**. Expect
   `cgroup-verified`.
-- [android.sh](android.sh) compares sessions with and without Android. It
-  downloads package lists. Expect `android-verified`.
+- [android.sh](android.sh) compares both kinds of tree. It stops the tree
+  and downloads package lists. Expect `android-verified`.
 
 ## Interrupted installation
 

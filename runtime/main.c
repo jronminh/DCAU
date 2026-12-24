@@ -1,9 +1,13 @@
+#define _GNU_SOURCE
 #include "dcau.h"
 
 #include <err.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <sched.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -24,13 +28,27 @@ static int has_type(const char *path, mode_t type)
     return 0;
 }
 
+/* Lines of KEY=value for the app and scripts. */
+static int status(const char *tree, const char *rootfs)
+{
+    const char *state = provision_state();
+    int inside = -1;
+    if (!state && tree_find(tree, rootfs, &inside) >= 0)
+        printf("STATE=on\nANDROID=%s\n",
+               faccessat(inside, ".android", F_OK, 0) ? "no" : "yes");
+    else
+        printf("STATE=%s\n", state ? state : tree_populated(tree) ? "busy" : "off");
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     if (argc > 1 && !strcmp(argv[1], "--help")) {
         puts("Usage: launch [--no-android] [COMMAND [ARG...]] (default: /bin/sh as root)\n"
              "       --no-android      Leave out Android's partitions, commands and storage.\n"
-             "       launch --list       List running sessions.\n"
-             "       launch --stop ID    Stop one session.\n"
+             "       launch --status     Print whether the tree is installed and running.\n"
+             "       launch --list       List the tree's sessions.\n"
+             "       launch --stop [ID]  Stop the tree, or one session.\n"
              "       launch --configure  Check and repair DCAU's settings in Debian.\n"
              "       launch --version    Print the launcher's version.\n"
              "First use installs the payload and exits without running COMMAND.");
@@ -41,20 +59,10 @@ int main(int argc, char **argv)
         puts("DCAU_VERSION=" VERSION "\nREVISION=" REVISION);
         return 0;
     }
-    if (argc > 1 && !strcmp(argv[1], "--list")) {
-        session_list();
-        return 0;
-    }
-    if (argc > 1 && !strcmp(argv[1], "--stop")) {
-        if (argc != 3)
-            errx(2, "usage: launch --stop ID (see launch --list)");
-        return session_stop(argv[2]);
-    }
-
     int maintain = argc > 1 && !strcmp(argv[1], "--configure");
     if (maintain && argc != 2)
         errx(2, "usage: launch --configure");
-    int android = !maintain;
+    int android = 1;
     if (argc > 1 && !strcmp(argv[1], "--no-android")) {
         android = 0;
         ++argv;
@@ -78,8 +86,39 @@ int main(int argc, char **argv)
     path_join(root, base, "mnt");
     if (!has_type(rootfs, S_IFDIR))
         errx(1, "missing directory %s", rootfs);
+    const char *tree = strrchr(base, '/') + 1; // The directory names the tree.
+    if (!*tree)
+        errx(1, "invalid installation directory");
 
-    session_join();
+    if (argc > 1 && !strcmp(argv[1], "--status"))
+        return status(tree, rootfs);
+    if (argc > 1 && !strcmp(argv[1], "--list")) {
+        session_list(tree);
+        return 0;
+    }
+    if (argc > 1 && !strcmp(argv[1], "--stop")) {
+        if (argc > 3)
+            errx(2, "usage: launch --stop [ID]");
+        return session_stop(tree, argv[2]);
+    }
+
+    session_join(tree);
+    // One launcher builds the tree while others wait. exec releases the lock.
+    int lock = open(".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (lock < 0 || flock(lock, LOCK_EX))
+        err(1, "lock %s", base);
+    char *shell[] = {"/bin/sh", NULL};
+    char **command = argc > 1 ? argv + 1 : shell;
+    int inside, ns = provision_state() ? -1 : tree_find(tree, rootfs, &inside);
+    if (ns >= 0) {
+        if (!android && !faccessat(inside, ".android", F_OK, 0))
+            errx(1, "%s is running with Android; stop it first", tree);
+        if (setns(ns, CLONE_NEWNS) || fchdir(inside))
+            err(1, "join %s", tree);
+        if (maintain)
+            configure(".", 0);
+        enter(".", command);
+    }
     isolate();
     if (mkdir(root, 0755) && errno != EEXIST)
         err(1, "mkdir %s", root);
@@ -88,6 +127,5 @@ int main(int argc, char **argv)
     assemble(base, rootfs, root, android);
     if (maintain)
         configure(root, 0);
-    char *shell[] = {"/bin/sh", NULL};
-    enter(root, argc > 1 ? argv + 1 : shell);
+    enter(root, command);
 }

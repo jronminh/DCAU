@@ -9,8 +9,9 @@ select the Debian tree.
 | --- | --- |
 | `./launch --help` | Print usage and exit before inspecting the payload or creating mounts. |
 | `./launch --version` | Print the version and revision as `payload.info` fields. |
-| `./launch --list` | List [sessions](lifecycle.md#sessions) with their ID, process count and first command. |
-| `./launch --stop ID` | Stop every process of one session. The ID is required. |
+| `./launch --status` | Print the [state](lifecycle.md#trees-and-sessions) of this tree as `KEY=value` lines. |
+| `./launch --list` | List this tree's sessions with their ID, process count and first command, separated by tabs. |
+| `./launch --stop [ID]` | Stop the tree, or only one session. |
 | `./launch --configure` | Check and repair [DCAU's settings](image.md#configuration) in Debian. |
 | `./launch` | Run Debian's `/bin/sh` as root. |
 | `./launch COMMAND [ARG...]` | Execute a program directly, preserving empty arguments and argument boundaries. |
@@ -38,7 +39,7 @@ terminal, DCAU tries `TIOCSCTTY`. Failure produces a warning and execution
 continues. A terminal is optional.
 
 The launcher uses `execvp` without a supervisor or a new session.
-It joins a new [cgroup](lifecycle.md#sessions) first.
+It joins a new [cgroup](lifecycle.md#trees-and-sessions) first.
 On success the program keeps the launcher's PID and inherits open
 descriptors according to their close-on-exec flags. Its exit status
 or signal termination goes directly to the caller. Provisioning redirects

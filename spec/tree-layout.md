@@ -1,6 +1,7 @@
 # Tree layout
 
-Each invocation creates a mount namespace with recursive slave propagation.
+Turning a tree on creates a mount namespace with recursive slave propagation.
+Later invocations [join it](lifecycle.md#one-invocation).
 DCAU mounts stay inside the namespace. Changes to shared files and kernel
 state can affect Android and survive the last process exiting.
 
@@ -18,6 +19,7 @@ top-level directories and symlinks. The base layout omits Android's
 | Debian path | Source and policy |
 | --- | --- |
 | `/` | Private `tree-root` tmpfs, `size=128k,mode=0755`, read-only after assembly |
+| `/.tree` | Identity of the mount namespace, used to [join the tree](lifecycle.md#choosing-a-process-to-join) |
 | `/.android` | Directory on the root tmpfs containing the [Android command script and environment](environment.md#selected-android-commands) |
 | `/usr /etc /var /home /root /opt /srv ...` | Bind directories present in `rootfs/` writable with `suid,nodev`. Recreate its top-level symlinks. |
 | `/tmp`, `/run`, `/dev/shm` | Separate private writable tmpfs mounts |
@@ -44,8 +46,8 @@ from Android. `--no-android` skips that second part.
   remain but lead nowhere.
 - `/dev/binderfs`, `/storage`, `/sdcard` and the bind on `/mnt/shared`.
 
-The choice applies to one session. Both kinds can run together on one
-tree. `/dev`, `/sys` and the kernel mounts below stay, as do the entries
+The choice is made when the tree turns on. `--no-android` refuses to join a
+tree that runs with Android. A launch without the option joins either kind. `/dev`, `/sys` and the kernel mounts below stay, as do the entries
 of `mount.fstab`. Older phones without binderfs keep their Binder nodes in
 `/dev`. This option reduces clutter and accidents. It is no security
 boundary.
@@ -107,7 +109,7 @@ A plain bind of `/dev` omits separate binderfs mounts. DCAU binds
 ## Optional mounts in mount.fstab
 
 The native launcher reads a trusted, user-written `mount.fstab` beside
-the executable on each normal start, after shared storage and before
+the executable each time the tree turns on, after shared storage and before
 sealing the root. First-use provisioning skips it. Omit the file to use
 the base layout alone.
 

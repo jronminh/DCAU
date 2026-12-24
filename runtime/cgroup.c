@@ -1,4 +1,5 @@
-// One cgroup v2 directory per invocation, so a session can be listed and stopped.
+// One cgroup v2 directory per tree and one below it per invocation. The tree is
+// on while its group has processes. Later invocations join its mounts.
 #include "dcau.h"
 
 #include <dirent.h>
@@ -13,7 +14,7 @@
 #include <unistd.h>
 
 #define HIERARCHY "/sys/fs/cgroup"
-#define SESSIONS HIERARCHY "/chroot"
+#define TREES HIERARCHY "/chroot"
 
 typedef void visit_fn(pid_t pid, void *arg);
 
@@ -95,30 +96,35 @@ static void prune(const char *group, void *arg)
     rmdir(group);
 }
 
-void session_join(void)
+void session_join(const char *tree)
 {
     // Magisk's su passes on -1000, which hides the session from the OOM killer.
     if (write_file("/proc/self/oom_score_adj", "0"))
         warn("oom_score_adj");
 
     if (!mounted_as(HIERARCHY, "cgroup2")) {
-        warnx("no cgroup2 at " HIERARCHY "; --stop cannot find this session");
+        warnx("no cgroup2 at " HIERARCHY "; this session cannot be shared or stopped");
         return;
     }
-    if (mkdir(SESSIONS, 0755) && errno != EEXIST)
-        err(1, "mkdir " SESSIONS);
-    each_child(SESSIONS, prune, NULL);
+    if (access(TREES, F_OK) == 0)
+        each_child(TREES, prune, NULL);
 
     // A recycled PID can meet an older session. Another launcher can prune
-    // the new group before this process enters it.
+    // a new group before this process enters it.
+    char parent[PATH_MAX];
+    path_join(parent, TREES, tree);
     for (int i = 0; i < 100; ++i) {
-        char group[PATH_MAX];
+        char group[PATH_MAX], id[32];
         if (i)
-            snprintf(group, sizeof group, SESSIONS "/%d.%d", getpid(), i);
+            snprintf(id, sizeof id, "%d.%d", getpid(), i);
         else
-            snprintf(group, sizeof group, SESSIONS "/%d", getpid());
+            snprintf(id, sizeof id, "%d", getpid());
+        path_join(group, parent, id);
+        if ((mkdir(TREES, 0755) && errno != EEXIST) ||
+            (mkdir(parent, 0755) && errno != EEXIST && errno != ENOENT))
+            err(1, "mkdir %s", parent);
         if (mkdir(group, 0755)) {
-            if (errno == EEXIST)
+            if (errno == EEXIST || errno == ENOENT)
                 continue;
             err(1, "mkdir %s", group);
         }
@@ -127,7 +133,52 @@ void session_join(void)
         if (errno != ENOENT && errno != ENODEV)
             err(1, "enter %s", group);
     }
-    errx(1, "cannot create a session under " SESSIONS);
+    errx(1, "cannot create a session in %s", parent);
+}
+
+struct search { const char *rootfs; int ns, root; };
+
+/* Accept a process only in the mount namespace its tree was built in. A
+   program can unshare its own copy or change its root. */
+static void match(pid_t pid, void *arg)
+{
+    struct search *s = arg;
+    if (s->ns >= 0)
+        return;
+    char path[PATH_MAX], built[64] = "", now[64] = "";
+    struct stat ours, theirs;
+    snprintf(path, sizeof path, "/proc/%d/ns/mnt", pid);
+    int ns = open(path, O_RDONLY | O_CLOEXEC);
+    ssize_t n = readlink(path, now, sizeof now - 1);
+    snprintf(path, sizeof path, "/proc/%d/root", pid);
+    int root = open(path, O_PATH | O_DIRECTORY | O_CLOEXEC);
+    int mark = root < 0 ? -1 : openat(root, ".tree", O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    ssize_t m = mark < 0 ? -1 : read(mark, built, sizeof built - 1);
+    if (mark >= 0)
+        close(mark);
+    path_join(path, s->rootfs, "usr");
+    if (ns >= 0 && n > 0 && n == m && !strcmp(now, built) &&
+        !stat(path, &ours) && !fstatat(root, "usr", &theirs, 0) &&
+        ours.st_dev == theirs.st_dev && ours.st_ino == theirs.st_ino) {
+        s->ns = ns;
+        s->root = root;
+        return;
+    }
+    if (ns >= 0)
+        close(ns);
+    if (root >= 0)
+        close(root);
+}
+
+/* Open the mount namespace and root of a running tree. */
+int tree_find(const char *tree, const char *rootfs, int *root)
+{
+    char group[PATH_MAX];
+    struct search s = {rootfs, -1, -1};
+    path_join(group, TREES, tree);
+    visit_group(group, &(struct visit) {match, &s});
+    *root = s.root;
+    return s.ns;
 }
 
 static void count(pid_t pid, void *arg)
@@ -156,10 +207,19 @@ static void print_session(const char *group, void *arg)
     printf("%s\t%d\t%s\n", strrchr(group, '/') + 1, n[0], command);
 }
 
-void session_list(void)
+void session_list(const char *tree)
 {
+    char group[PATH_MAX];
+    path_join(group, TREES, tree);
     puts("ID\tPROCS\tCOMMAND");
-    each_child(SESSIONS, print_session, NULL);
+    each_child(group, print_session, NULL);
+}
+
+int tree_populated(const char *tree)
+{
+    char group[PATH_MAX];
+    path_join(group, TREES, tree);
+    return populated(group);
 }
 
 static void send_signal(pid_t pid, void *arg)
@@ -183,14 +243,21 @@ static int wait_empty(const char *group, int ms)
     return 1;
 }
 
-int session_stop(const char *id)
+int session_stop(const char *tree, const char *id)
 {
-    char group[PATH_MAX];
-    if (!*id || id[strspn(id, "0123456789.")] || *id == '.')
-        errx(2, "invalid session ID %s", id);
-    path_join(group, SESSIONS, id);
-    if (access(group, F_OK))
-        err(1, "%s", group);
+    char group[PATH_MAX], parent[PATH_MAX];
+    path_join(group, TREES, tree);
+    if (id) {
+        if (!*id || id[strspn(id, "0123456789.")] || *id == '.')
+            errx(2, "invalid session ID %s", id);
+        memcpy(parent, group, sizeof parent);
+        path_join(group, parent, id);
+    }
+    if (access(group, F_OK)) {
+        if (id || errno != ENOENT)
+            err(1, "%s", group);
+        return 0; // The tree is off.
+    }
 
     // Survive stopping the session that ran this command.
     signal(SIGHUP, SIG_IGN);

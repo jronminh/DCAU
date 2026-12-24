@@ -89,8 +89,8 @@ sh install/upgrade.sh /path/to/launch /data/local/chroot/debian
 ```
 
 Take `launch` from a release or build it. The previous launcher stays
-beside it as `launch.old`, or as `dcau` after an upgrade from 0.1. Running
-sessions continue unchanged. If you start DCAU by path, change `dcau` to
+beside it as `launch.old`, or as `dcau` after an upgrade from 0.1. A
+running tree keeps its mounts until it stops. If you start DCAU by path, change `dcau` to
 `launch` after upgrading from 0.1.
 See [upgrades](spec/image.md#upgrades) for going back.
 
@@ -105,12 +105,14 @@ cd /data/local/chroot/debian
 ./launch runuser -l user           # Debian login
 ./launch                           # Debian root shell
 ./launch --no-android              # Debian without Android's files and commands
-./launch --list                    # running sessions
-./launch --stop ID                 # stop one session and everything it started
+./launch --status                  # is the tree running?
+./launch --list                    # what runs in it
+./launch --stop                    # stop everything in it
 ```
 
-Files in Debian persist between commands. Each invocation gets a separate
-mount namespace and cgroup. Shared storage appears at `/mnt/shared` when
+Files in Debian persist between commands. The first command turns the tree
+on, later ones join it, and it turns off when the last process exits.
+`/tmp` and `/run` last until then. Shared storage appears at `/mnt/shared` when
 Android's FUSE mount is ready at launch.
 
 The tree starts with 78 packages, including `apt`. Add what you need.
@@ -136,7 +138,7 @@ The tree starts with 78 packages, including `apt`. Add what you need.
 DCAU shares Android's kernel, process list and network. Root commands can
 affect the entire phone. Use only trusted archives and mount configurations.
 DCAU does not start at boot, supervise services or join existing sessions.
-Stopping a session relies on cgroups. A root process can leave its cgroup.
+Stopping a tree relies on cgroups. A root process can leave its cgroup.
 
 ## Documentation
 

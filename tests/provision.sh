@@ -27,18 +27,17 @@ touch /provision/complete
 I
     chmod 755 $P/install
 }
-group() { # session ID of the running installer
-    p=$(pgrep -f '/provision/install' | head -1); sed -n 's,^0::/chroot/,,p' /proc/$p/cgroup
-}
-
 fresh
+ok "status: new" './launch --status | grep -qx STATE=new'
 ok "installs in one run" './launch /bin/sh -c true >out 2>&1 && grep -q "^Installing" out && [ -f $P/complete ]'
 ok "requested command waits for the next run" '[ "$(./launch /bin/sh -c "echo ran")" = ran ] && [ ! -e $P ]'
 
 fresh
 ./launch >/dev/null 2>&1 & sleep 1.5
 ok "second launcher is refused" '! ./launch >out 2>&1 && grep -q "already running" out'
-./launch --stop "$(group)"; wait
+ok "status: installing" './launch --status | grep -qx STATE=installing'
+./launch --stop; wait
+ok "status: incomplete" './launch --status | grep -qx STATE=incomplete'
 ok "stopped between steps" '[ -e rootfs/state/one ] && [ ! -e rootfs/state/three ] && [ ! -e $P/complete ]'
 ok "resumes" './launch >out 2>&1 && grep -q "^Resuming" out && [ -f $P/complete ]'
 cat $P/install.log

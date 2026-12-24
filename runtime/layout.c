@@ -2,6 +2,7 @@
 #include <err.h>
 #include <errno.h>
 #include <limits.h>
+#include <stdio.h>
 #include <string.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
@@ -112,6 +113,12 @@ void assemble(const char *base, const char *rootfs, const char *root, int androi
 
     tmpfs("tree-root", root, 0, "size=128k,mode=0755");
     if (chdir(root) < 0) err(1, "chdir %s", root);
+    // Later launchers join only processes that are still in this namespace.
+    char ns[64];
+    ssize_t n = readlink("/proc/self/ns/mnt", ns, sizeof ns);
+    FILE *mark = n < 0 ? NULL : fopen(".tree", "we");
+    if (!mark || fwrite(ns, 1, (size_t)n, mark) != (size_t)n || fclose(mark))
+        err(1, "mark tree");
     if (android)
         android_claim(root);
     interfaces(root);

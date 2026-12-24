@@ -44,6 +44,19 @@ static int cleanup(const char *path, const struct stat *st, int type, struct FTW
     return 0;
 }
 
+/* Report the state without changing it. NULL means installed. */
+const char *provision_state(void)
+{
+    if (!exists(AREA) || exists(AREA "/complete"))
+        return NULL;
+    int lock = open(AREA, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (lock < 0)
+        return NULL;
+    int busy = flock(lock, LOCK_SH | LOCK_NB) && errno == EWOULDBLOCK;
+    close(lock);
+    return busy ? "installing" : exists(AREA "/started") ? "incomplete" : "new";
+}
+
 /* Remove the marker last, so an interrupted cleanup never looks unfinished. */
 static void finish(void)
 {

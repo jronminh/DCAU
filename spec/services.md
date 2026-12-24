@@ -1,9 +1,8 @@
 # Services
 
-DCAU runs the requested program in a fresh mount namespace. It starts no
-supervisor automatically. A service or supervisor can keep that namespace
-alive after the launching shell exits. Each new invocation of `launch` gets
-its own `/run` and `/tmp`.
+DCAU starts no supervisor automatically. A service or supervisor can keep
+the tree on after the launching shell exits. All invocations share its
+`/run` and `/tmp` until it turns off.
 
 The image includes no supervisor. To supervise services, install `runit`
 and run `runsvdir` against a directory of service definitions. Each service
@@ -12,8 +11,8 @@ needs an executable `run` script. Use `sv` to control supervised services.
 with exit status 101 to deny service starts through Debian's policy
 mechanism during package installation.
 
-[`launch --stop`](lifecycle.md#sessions) stops a session with all its
-services.
+A running service keeps the [tree](lifecycle.md#trees-and-sessions) on, and
+later invocations join it. `./launch --stop` stops everything.
 
 DCAU shares Android's PID namespace. Avoid init and system-wide shutdown
 commands such as `killall5`, `halt` or `reboot`. They can affect Android.
@@ -31,7 +30,7 @@ Check the [network exposure](network.md#ssh). Then install and start it.
 ./launch sh -c 'mkdir -p /run/sshd && exec /usr/sbin/sshd -D'
 ```
 
-`/run` is a new tmpfs in every session, so create `/run/sshd` in the
-session where sshd will run. With runit installed, the package can add a
+`/run` is empty whenever the tree turns on, so create `/run/sshd` before
+starting sshd. With runit installed, the package can add a
 link under `/etc/service`. It has no effect without a running supervisor
 that watches that directory.

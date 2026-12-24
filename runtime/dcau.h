@@ -17,10 +17,13 @@ void sync_timezone(const char *rootfs);
 void android_claim(const char *root);
 void android_attach(const char *root);
 
-void session_join(void);
-void session_list(void);
-int session_stop(const char *id);
+void session_join(const char *tree);
+void session_list(const char *tree);
+int session_stop(const char *tree, const char *id);
+int tree_find(const char *tree, const char *rootfs, int *root);
+int tree_populated(const char *tree);
 
+const char *provision_state(void);
 void provision(const char *rootfs, const char *root);
 _Noreturn void configure(const char *root, int first);
 

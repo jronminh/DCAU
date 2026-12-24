@@ -1,6 +1,7 @@
 #!/system/bin/sh
 # Run as Android root from an installed tree. Compares both kinds of session.
 fail=0
+./launch --stop # The first command after this decides the kind.
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 off() { ./launch --no-android "$@"; }
 now() { date +%s%N | cut -c6-13; }
@@ -17,11 +18,11 @@ ok "arguments and status are kept" '[ "$(off printf "%s|" "a b" "")" = "a b||" ]
 ok "user can log in" '[ "$(off runuser -l user -c "id -un" </dev/null)" = user ]'
 ok "devices, cgroup and root seal remain" 'off sh -c "test -c /dev/null && test -c /dev/urandom && grep -q ^0::/chroot/ /proc/self/cgroup && ! touch /x 2>/dev/null"'
 ok "packages install" 'off apt-get update >/dev/null 2>&1 && off apt-get install -y --reinstall hostname >/dev/null 2>&1 && [ -z "$(off dpkg --audit)" ]'
-setsid ./launch --no-android sleep 7601 </dev/null >/dev/null 2>&1 & 
+setsid ./launch --no-android sleep 7601 </dev/null >/dev/null 2>&1 &
 sleep 0.7
-ok "both kinds run together" '[ -n "$(pgrep -f "^sleep 7601")" ] && ./launch test -d /system/bin'
-id=$(./launch --list | grep "sleep 7601" | cut -f1)
-ok "--stop works" './launch --stop $id && [ -z "$(pgrep -f "^sleep 7601")" ]'
+ok "status tells the kind" './launch --status | grep -qx ANDROID=no'
+ok "a plain launch joins either kind" '[ $(./launch sh -c "$seen") = 0 ]'
+ok "--stop works" './launch --stop && [ -z "$(pgrep -f "^sleep 7601")" ]'
 for mode in "" --no-android; do
     s=$(now); i=0; while [ $i -lt 20 ]; do ./launch $mode /bin/true; i=$((i + 1)); done
     echo "$((($(now) - s) / 20)) ms, $(./launch $mode cat /proc/self/mountinfo | wc -l) mounts: launch $mode"

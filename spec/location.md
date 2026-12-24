@@ -15,6 +15,7 @@ underscores and hyphens, without empty, `.` or `..` components.
     mnt/             Mount point created by the launcher
 ```
 
+The directory's name identifies the running [tree](lifecycle.md#trees-and-sessions).
 Keep the executable beside its matching `rootfs/`. The launcher resolves
 its own path through `/proc/self/exe`, so a symlink on the caller's
 `PATH` works from any directory. Protect the installation and
@@ -22,5 +23,5 @@ its own path through `/proc/self/exe`, so a symlink on the caller's
 from untrusted writers.
 
 The Debian files share free space with the phone's filesystem. DCAU
-mounts the temporary root on `mnt/` in each invocation's namespace.
+mounts the temporary root on `mnt/` in the running tree's namespace.
 The underlying directory normally appears empty to Android.
