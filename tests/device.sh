@@ -27,6 +27,9 @@ ok "the copy is complete" '(cd $D/$a/rootfs && find . -path ./dev -prune -o -exe
 ok "the copy works" '[ "$($D/$b/launch runuser -l user -c "cat note" </dev/null)" = mine ]'
 ok "upgrade" 'do_ upgrade $D/$b "$launch" $(sha256sum <"$launch" | cut -d" " -f1) >/dev/null && [ -e $D/$b/launch.old ]'
 ok "a damaged launcher is refused" '! do_ upgrade $D/$b junk $(sha256sum <"$launch" | cut -d" " -f1) 2>/dev/null && [ ! -e $D/$b/launch.new ] && [ "$(field $b STATE)" = off ]'
+mkdir $D/dcau-test-l; ln -s $D/$b/rootfs $D/dcau-test-l/rootfs; cp "$launch" $D/dcau-test-l/launch
+ok "a linked rootfs is refused" '! do_ upgrade $D/dcau-test-l "$launch" $(sha256sum <"$launch" | cut -d" " -f1) 2>/dev/null && ! do_ configure dcau-test-l 2>/dev/null && ! do_ list | grep -q dcau-test-l'
+rm -r $D/dcau-test-l
 ok "delete one" 'do_ delete $b && [ ! -e $D/$b ] && [ -d $D/$a/rootfs/usr ]'
 mkdir $D/$a/rootfs/provision; touch $D/$a/rootfs/provision/new
 ok "resume" '[ "$(field $a STATE)" = new ] && do_ resume $a >/dev/null && [ "$(field $a STATE)" = off ]'

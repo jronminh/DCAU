@@ -23,7 +23,7 @@ valid() {
 }
 enter() { # change to an existing tree
     valid "$1"
-    [ -d "$trees/$1/rootfs" ] && [ ! -L "$trees/$1" ] || die "There is no tree named $1"
+    [ -d "$trees/$1/rootfs" ] && [ ! -L "$trees/$1" ] && [ ! -L "$trees/$1/rootfs" ] || die "There is no tree named $1"
     cd "$trees/$1"
 }
 # Processes whose root is this tree. Also finds those of DCAU 0.1.
@@ -79,7 +79,7 @@ case $command in
 list)
     ip -o -4 addr show scope global 2>/dev/null | sed -n 's/.* inet \([0-9.]*\).*/ADDRESS=\1/p'
     for tree in "$trees"/*/; do
-        [ -d "$tree/rootfs" ] && [ ! -L "${tree%/}" ] || continue
+        [ -d "$tree/rootfs" ] && [ ! -L "${tree%/}" ] && [ ! -L "${tree}rootfs" ] || continue
         cd "$tree"
         describe || echo "ERROR=cannot read this tree"
     done
@@ -108,6 +108,8 @@ resume)
 upgrade)
     cd "$1" 2>/dev/null || die "There is no installation in $1"
     [ -d rootfs/usr ] && { [ -x launch ] || [ -x dcau ]; } || die "There is no installation in $1"
+    # Configuring through a link would change another tree.
+    [ ! -L rootfs ] || die "$1/rootfs is a symbolic link"
     if [ -n "$(ls -A rootfs/provision 2>/dev/null)" ] && [ ! -f rootfs/provision/complete ]; then
         die "Finish the installation first"
     fi
