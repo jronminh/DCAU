@@ -84,7 +84,29 @@ It refuses a tree whose first use has not finished. Use `apt` to update Debian.
 To go back, rename `launch.old` to `launch`. The launcher `dcau` still starts
 Debian afterwards but without the Android commands.
 
-## Build inputs
+## Build
+
+The [release workflow](../.github/workflows/release.yml) builds everything. To
+build it yourself, prepare the Debian tree on an arm64 Debian or Ubuntu host
+with root, internet access, `debootstrap` and `debian-archive-keyring`.
+
+```sh
+sudo sh payload/tree.sh /absolute/path/tree.tar
+```
+
+Compile the launcher and join them. This needs the Android NDK r27c for Linux
+and no root, and can run on another machine.
+
+```sh
+NDK=/path/to/android-ndk-r27c TREE=/path/tree.tar OUT=/path/dcau.tar.gz sh payload/package.sh
+```
+
+`NDK=... sh runtime/build.sh launch` compiles the launcher alone.
+[android/build.sh](../android/build.sh) puts the archive into the app. Its first
+lines list the tools it needs.
+
+### Build inputs
+
 
 [tree.sh](../payload/tree.sh) runs as root on an arm64 host. It bootstraps
 Debian 13 (trixie) minbase and runs [finish.sh](../payload/finish.sh) inside

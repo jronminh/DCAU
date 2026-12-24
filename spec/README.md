@@ -1,14 +1,15 @@
 # DCAU
 
 The [project goal](goal.md) explains why Android services and devices
-remain accessible inside Debian. For commands to build and install the
-current release, start with the [README](../README.md#install).
+remain accessible inside Debian. To install DCAU, start with the
+[README](../README.md), or with [ADB and the command line](adb.md).
 
 ## From archive to process
 
 | Topic | Scope |
 | --- | --- |
-| [Payload](payload.md) | Package contents, metadata, first use, configuration and upgrades |
+| [ADB and the command line](adb.md) | Installing, upgrading and using trees without the app |
+| [Payload](payload.md) | Package contents, installation, first use, configuration, upgrades and build |
 | [Installation directory](location.md) | File placement and executable-relative paths |
 | [Command line](cli.md) | Arguments, credentials, terminal and exec |
 | [Tree layout](tree-layout.md) | Mount sources, permissions, shared storage and optional `mount.fstab` |

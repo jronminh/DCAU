@@ -1,167 +1,78 @@
 <img src="android/icon.svg" width="96" alt="">
 
-# Debian Chroot-Android Unified Userspace (DCAU)
+# DCAU Manager
 
-DCAU runs Debian 13 arm64 on a rooted Android phone. The native `launch`
-launcher combines a persistent Debian filesystem with Android partitions,
-devices and services. From Debian you can run `apt`, call `getprop` and
-use Android commands such as `am`, `pm` and `dumpsys`.
+DCAU Manager runs Debian 13 on a rooted Android phone. Each Debian system is a
+**tree**: it keeps its files, packages and accounts, and works beside Android
+instead of replacing it. Inside, you can use `apt` as well as Android commands
+such as `getprop`, `am` and `pm`.
+
+DCAU stands for Debian Chroot-Android Unified Userspace.
 
 ## Requirements
 
-- **Phone:** Android arm64 with root access through `su`. The root shell
-  must be able to create mount namespaces, mount filesystems, enter a
-  chroot and install a seccomp filter.
-- **Launcher build:** any host with the Android NDK r27c for Linux.
-- **Tree build:** an arm64 Debian or Ubuntu host with root and internet access.
-- **Install from a computer:** ADB (`adb` or `adb.exe`).
+- An arm64 phone with Android 10 or newer
+- Root access through Magisk
 
-The scripts and the app of 0.3.0-dev were tested on the Sony Xperia XZ1
-Compact (Android 14) only. Version 0.2 ran on the LG G8 (LineageOS 21, Android 14). Version
-0.1 also ran on the Samsung Galaxy S21 FE (Android 15).
+Version 0.3.0-dev was tested on the Sony Xperia XZ1 Compact (Android 14) only.
+Version 0.2 ran on the LG G8 and version 0.1 on the Samsung Galaxy S21 FE.
 
-## Build
+## Get started
 
-The [release workflow](.github/workflows/release.yml) builds both parts.
-To build them yourself, prepare the Debian tree on an arm64 host with
-`debootstrap` and `debian-archive-keyring` installed.
+1. Install `dcau-installer.apk` from the
+   [latest release](https://github.com/jronminh/DCAU/releases/latest). It
+   contains Debian, so nothing else is downloaded.
+2. Open Magisk, go to **Superuser > Grant Superuser** and enable DCAU Manager.
+   Older versions of Magisk ask when the app starts.
+3. Tap **⊕** in the app, choose a name and tap **Install**.
+4. Tap **▶** to turn the tree on.
 
-```sh
-sudo sh payload/tree.sh /absolute/path/tree.tar
-```
-
-Then compile the launcher and join them. This step can run on another
-machine and needs no root.
+To work in Debian, use a terminal app. **⋮ > Info** has a command that logs in as
+`user`; tap it to copy it. To install packages, open a root shell instead:
 
 ```sh
-NDK=/path/to/android-ndk-r27c TREE=/path/tree.tar OUT=/path/dcau.tar.gz sh payload/package.sh
+su -c /data/local/chroot/debian/launch
+apt update
+apt install sudo ca-certificates
 ```
 
-`NDK=... sh runtime/build.sh launch` compiles the launcher alone.
+**Change the password of `user` before installing sudo or
+[SSH](spec/services.md#ssh).** It starts as `debian`. Run `passwd user` in the
+root shell.
 
-## Install
+## Manage trees
 
-The phone needs root access through `su`. Choose one of the methods below.
+Every tree has a card with its state, a button to turn it on or off and a menu.
 
-### Android app
+| Menu | What it does |
+| --- | --- |
+| Send command | Checks processes, disk space, packages, network or Android access |
+| Info | Shows paths, the shell command and SSH addresses. **Android inside** chooses whether the tree gets Android's files and commands |
+| Upgrade | Brings a tree of an older version to the version of the app. Your files, packages and settings are kept |
+| Back up | Saves the tree to Download. Restore it with **⊕ > From a backup** |
+| Delete | Erases the tree with all its files |
 
-Download `dcau-installer.apk` from the
-[latest release](https://github.com/jronminh/DCAU/releases/latest)
-and install it on the phone. The app requires Android 10 or newer. It
-contains the payload and does not use the network.
+A tree stays on when you close the app. Restarting the phone turns it off.
 
-Grant DCAU Manager root access in Magisk. Magisk 31.1 and newer do not show a
-root prompt: open **Superuser > Grant Superuser** and enable it. Older
-versions ask when the app first runs `su`.
+## Install with ADB
 
-The app shows a card for every tree in `/data/local/chroot`. The icons at the
-top install a new tree from the payload or a backup, read all trees again and
-show details of the app. A card has the state of the tree, a button that turns
-it on or off, and a menu.
-
-- **On** keeps the tree on in the background, like `launch --start`. Otherwise
-  it is on only while a command or daemon runs. A restart of the phone turns
-  it off. Turning it off stops everything in the tree.
-- **Send command** runs one of five checks and shows the output in the card:
-  running processes, disk space, packages, network and Android access. For
-  other commands use a terminal emulator or SSH.
-- **Info** has the paths of `su`, the launcher and the rootfs, a command that
-  opens a shell, and the SSH address while `sshd` runs. Tap one to copy it.
-  While the tree is off, **Android inside** chooses whether the app starts it
-  with `--no-android`.
-- **Upgrade** appears for a tree made by an older version of DCAU. It does the
-  same as [adb/upgrade.sh](#upgrade).
-- **Back up** writes `Download/NAME-YYYYMMDD-HHMMSS.tar.gz`. The tree must
-  be off, and the app offers to turn it off.
-- **Delete** erases the tree with all its files.
-
-A tree started by DCAU 0.1 cannot be stopped from the app. Upgrade it, then
-restart the phone. The app source and build script are in
-[android](android/). It runs the scripts in [script](script/) as root.
-
-### ADB
-
-Connect the phone, authorize ADB and choose a **new** name for the tree. Set
-`ANDROID_SERIAL` if multiple devices are connected.
-
-```sh
-sh adb/install.sh /mnt/c/path/dcau.tar.gz debian
-```
-
-This installs `/data/local/chroot/debian` with the same script as the app. It
-checks the SHA-256 of the archive, configures Debian on the phone and tries it
-before the tree gets its name. This needs no network. If it is interrupted,
-run it again. See [installation](spec/payload.md#installation).
-
-## Upgrade
-
-DCAU itself is one file, `launch`. Upgrading replaces it and keeps your
-Debian files, packages, password, DNS and SSH settings.
-
-```sh
-sh adb/upgrade.sh /path/to/launch debian
-```
-
-Take `launch` from a release or build it. A tree of the same version is left
-alone and one of a newer version is refused. The previous launcher stays
-beside the new one as `launch.old`, or as `dcau` if it was from DCAU 0.1. A
-running tree keeps its mounts until it stops. If you start DCAU by path, change
-the old name to `launch`.
-See [upgrades](spec/payload.md#upgrades) for going back.
-
-## Use
-
-From an Android root shell after installation, choose a command or enter
-a shell.
-
-```sh
-cd /data/local/chroot/debian
-./launch getprop ro.product.model
-./launch runuser -l user           # Debian login
-./launch                           # Debian root shell
-./launch --no-android              # Debian without Android's files and commands
-./launch --status                  # is the tree running?
-./launch --list                    # what runs in it
-./launch --stop                    # stop everything in it
-```
-
-Files in Debian persist between commands. The first command turns the tree
-on, later ones join it, and it turns off when the last process exits.
-`/tmp` and `/run` last until then. Shared storage appears at `/mnt/shared` when
-Android's FUSE mount is ready at launch.
-
-The tree starts with 78 packages, including `apt`. Add what you need.
-
-```sh
-./launch apt-get update
-./launch apt-get install sudo ca-certificates
-```
-
-## Configuration
-
-- **Password:** the account `user` starts with password `debian`.
-  **Change it with `passwd` before installing sudo or
-  [SSH](spec/services.md#ssh).** With sudo installed, `user` can run any
-  command as root.
-- For extra mounts, place [mount.fstab](spec/tree-layout.md#optional-mounts-in-mountfstab)
-  beside `launch`. The default layout needs no configuration file.
-- Use `apt` for Debian updates. Run `./launch --configure` after installing
-  `adduser`, so that new accounts avoid Android's UIDs.
+You can also install and upgrade trees from a computer, and run everything from
+a shell. See [Using ADB and the command line](spec/adb.md).
 
 ## Limitations
 
-DCAU shares Android's kernel, process list and network. Root commands can
-affect the entire phone. Use only trusted archives and mount configurations.
-DCAU does not start at boot or supervise services.
-Stopping a tree relies on cgroups. A root process can leave its cgroup.
+- DCAU shares Android's kernel, processes and network. It is no security
+  boundary: root in Debian is root on the phone. Install only archives you trust.
+- It does not start at boot or supervise services.
+- After upgrading a tree that DCAU 0.1 had started, restart the phone once.
 
-## Documentation
+## More
 
-See the [specification](spec/README.md) for the [command interface](spec/cli.md),
-[filesystem layout](spec/tree-layout.md) and [Android integration](spec/environment.md).
+- [Specification](spec/README.md): how DCAU works
+- [Build](spec/payload.md#build): the payload, the launcher and the app
+- [Device tests](tests/README.md)
+
 The design builds on [FHS on Android](https://github.com/jronminh/fhs-on-android/blob/41aa9de48314e67fea80f7a6348b7864349a0185/tree/root.md).
-
-See [device tests and launcher timings](tests/README.md) for verification.
 
 ## License
 

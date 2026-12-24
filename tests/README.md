@@ -6,7 +6,7 @@ from the repository root in a Debian shell. Select the phone with
 
 ## Fresh installation
 
-Follow [Install](../README.md#install) using a disposable directory.
+Follow [Install](../spec/adb.md#install) with a disposable name.
 Run this check as the first workload after provisioning, before changing
 the initial password, DNS or SSH settings. Keep SSH disabled. Android
 shared storage must be ready and the phone must have a valid time zone.

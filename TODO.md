@@ -21,6 +21,9 @@ the hotfix 0.2.1. Not pushed or released yet.
   XZ1 Compact on 2026-12-24 through a test APK: every item of a card, restore,
   deleting a tree that is on, the time limit and an error in a card.
 
+- [x] Shorten the README around the app. ADB and the command line are in
+  `spec/adb.md`, the build in `spec/payload.md`.
+
 ### Before a release
 
 - [x] Let `0.3.0-dev` count as older than `0.3.0`, in `upgrade.sh` and
