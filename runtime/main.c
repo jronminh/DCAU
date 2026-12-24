@@ -35,7 +35,7 @@ static int status(const char *tree, const char *rootfs)
     int inside = -1;
     if (!state && tree_find(tree, rootfs, &inside) >= 0)
         printf("STATE=on\nANDROID=%s\n",
-               faccessat(inside, ".android", F_OK, 0) ? "no" : "yes");
+               faccessat(inside, "run/android", F_OK, 0) ? "no" : "yes");
     else
         printf("STATE=%s\n", state ? state : tree_populated(tree) ? "busy" : "off");
     return 0;
@@ -111,7 +111,7 @@ int main(int argc, char **argv)
     char **command = argc > 1 ? argv + 1 : shell;
     int inside, ns = provision_state() ? -1 : tree_find(tree, rootfs, &inside);
     if (ns >= 0) {
-        if (!android && !faccessat(inside, ".android", F_OK, 0))
+        if (!android && !faccessat(inside, "run/android", F_OK, 0))
             errx(1, "%s is running with Android; stop it first", tree);
         if (setns(ns, CLONE_NEWNS) || fchdir(inside))
             err(1, "join %s", tree);

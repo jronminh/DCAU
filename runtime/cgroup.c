@@ -152,7 +152,7 @@ static void match(pid_t pid, void *arg)
     ssize_t n = readlink(path, now, sizeof now - 1);
     snprintf(path, sizeof path, "/proc/%d/root", pid);
     int root = open(path, O_PATH | O_DIRECTORY | O_CLOEXEC);
-    int mark = root < 0 ? -1 : openat(root, ".tree", O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    int mark = root < 0 ? -1 : openat(root, "run/tree", O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
     ssize_t m = mark < 0 ? -1 : read(mark, built, sizeof built - 1);
     if (mark >= 0)
         close(mark);

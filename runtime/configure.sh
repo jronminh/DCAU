@@ -115,9 +115,9 @@ mkdir -p /mnt/shared
 for name in am pm cmd svc getprop dumpsys logcat settings content screencap input wm; do
     link=/usr/local/bin/$name
     case $(readlink "$link" || :) in
-        /.android/run) ;;
-        /.dcau/android) ln -sfn /.android/run "$link" ;; # DCAU 0.1
-        *) ln -s /.android/run "$link" ;;
+        /run/android/run) ;;
+        /.dcau/android) ln -sfn /run/android/run "$link" ;; # DCAU 0.1
+        *) ln -s /run/android/run "$link" ;;
     esac
 done
 

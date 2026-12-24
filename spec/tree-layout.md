@@ -19,10 +19,10 @@ top-level directories and symlinks. The base layout omits Android's
 | Debian path | Source and policy |
 | --- | --- |
 | `/` | Private `tree-root` tmpfs, `size=128k,mode=0755`, read-only after assembly |
-| `/.tree` | Identity of the mount namespace, used to [join the tree](lifecycle.md#choosing-a-process-to-join) |
-| `/.android` | Directory on the root tmpfs containing the [Android command script and environment](environment.md#selected-android-commands) |
 | `/usr /etc /var /home /root /opt /srv ...` | Bind directories present in `rootfs/` writable with `suid,nodev`. Recreate its top-level symlinks. |
 | `/tmp`, `/run`, `/dev/shm` | Separate private writable tmpfs mounts |
+| `/run/tree` | Identity of the mount namespace, used to [join the tree](lifecycle.md#choosing-a-process-to-join) |
+| `/run/android` | [Android command script and environment](environment.md#selected-android-commands) |
 | `/system /vendor /apex /linkerconfig` | Recursive binds at the same paths, read-only including submounts |
 | `/product /system_ext /odm` | Follow the ROM layout. Preserve symlinks or recursively bind directories read-only, including submounts. Skip absent optional paths. |
 | `/dev` | Plain read-only bind. Device I/O follows node permissions. Cover `/dev/block` with an empty read-only `nodev,nosuid` tmpfs. |
@@ -42,7 +42,7 @@ from Android. `--no-android` skips that second part.
 
 - The partitions `/system`, `/vendor`, `/apex`, `/linkerconfig`,
   `/product`, `/system_ext` and `/odm`.
-- `/.android` with the command wrapper. The links in `/usr/local/bin`
+- `/run/android` with the command wrapper. The links in `/usr/local/bin`
   remain but lead nowhere.
 - `/dev/binderfs`, `/storage`, `/sdcard` and the bind on `/mnt/shared`.
 
@@ -54,9 +54,13 @@ boundary.
 
 ## Root tmpfs budget
 
-Only the root tmpfs has a 128 KiB file data limit. The launcher writes
-the command bridge there before sealing the root. Debian binds, Android
-mounts, `/run`, `/tmp` and `/dev/shm` have separate storage.
+The root tmpfs has a 128 KiB data limit and holds only directories, links
+and mount points. Files the launcher writes go to `/run`. Debian binds,
+Android mounts, `/run`, `/tmp` and `/dev/shm` have separate storage.
+
+DCAU adds no names of its own to the root. Without Android it lists the
+same entries as a Debian installation. With Android it also holds the
+paths that Android programs expect there.
 
 ## Selected kernel mounts
 
@@ -70,7 +74,8 @@ path and filesystem type match. The default target equals the source.
 | `/sys/fs/selinux` | selinuxfs | rw |
 | `/sys/fs/cgroup` | cgroup2 | rw |
 | `/dev/cpuctl /dev/cpuset /dev/blkio /dev/memcg` | cgroup | rw |
-| `/dev/stune /dev/freezer /acct` | cgroup | rw where present |
+| `/dev/stune /dev/freezer` | cgroup | rw where present |
+| `/acct` | cgroup | rw where present, omitted without Android |
 | `/sys/kernel/tracing` | tracefs | ro |
 | `/sys/fs/bpf` | bpf | ro |
 | `/sys/fs/pstore` | pstore | ro |

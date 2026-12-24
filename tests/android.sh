@@ -5,11 +5,13 @@ fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 off() { ./launch --no-android "$@"; }
 now() { date +%s%N | cut -c6-13; }
-seen='ls -d /system /vendor /apex /linkerconfig /product /system_ext /odm /storage /sdcard /.android 2>/dev/null | wc -l'
+seen='ls -d /system /vendor /apex /linkerconfig /product /system_ext /odm /storage /sdcard /run/android 2>/dev/null | wc -l'
 
 ok "default session has Android" '[ "$(./launch getprop ro.product.model </dev/null)" = "$(getprop ro.product.model)" ] && [ $(./launch sh -c "$seen") -ge 8 ]'
 ok "default session has storage" './launch mountpoint -q /mnt/shared'
 ok "no Android paths" '[ $(off sh -c "$seen") = 0 ]'
+ok "the root looks like Debian's" '[ "$(off ls -A /)" = "$(ls -A rootfs | grep -v ^lost.found)" ]'
+ok "nothing hidden is added with Android" '[ -z "$(./launch ls -A / | grep "^[.]")" ]'
 ok "no shared storage" '! off mountpoint -q /mnt/shared && [ -z "$(off ls -A /mnt/shared)" ]'
 ok "no Android mounts" '! off grep -qE " /(system|vendor|apex|product|odm|storage)[/ ]" /proc/self/mountinfo'
 ok "no Android commands" '! off sh -c "command -v getprop" >/dev/null'

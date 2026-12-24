@@ -60,7 +60,7 @@ invocation builds its own mounts.
 ### Choosing a process to join
 
 cgroups do not hold mounts, so a launcher joins through a process of the
-tree. While building, it writes the namespace's identity to `/.tree`.
+tree. While building, it writes the namespace's identity to `/run/tree`.
 A process qualifies if its namespace matches that file and its `/usr` is
 the installation's own. This leaves out programs that unshared their
 mounts or changed their root. If only such programs remain, the tree is

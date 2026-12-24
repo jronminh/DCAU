@@ -56,7 +56,7 @@ first use has not finished. Use `apt` to update Debian.
 To go back, rename `launch.old` to `launch`.
 
 For a tree from 0.1, the upgrade also removes `dcau-configure`, restores
-the PAM files, points the command links at `/.android` and copies
+the PAM files, points the command links at `/run/android` and copies
 `dcau.fstab` to `mount.fstab`. The old launcher, `dcau`, still starts
 Debian afterwards but without the Android commands.
 
