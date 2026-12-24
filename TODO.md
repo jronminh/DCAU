@@ -2,8 +2,8 @@
 
 ## In progress: 0.3.0-dev
 
-Started on 2026-12-24 on the branch `refactor/install-scripts`, which contains
-the hotfix 0.2.1. Not pushed or released yet.
+Published as the pre-release v0.3.0-dev on 2026-12-24, after the hotfix v0.2.1.
+Every release so far is a pre-release.
 
 - [x] Split `install/device.sh` into one script per function in `script/`,
   which runs on the phone. `adb/` runs on a computer and uses the same scripts.
@@ -24,15 +24,14 @@ the hotfix 0.2.1. Not pushed or released yet.
 - [x] Shorten the README around the app. ADB and the command line are in
   `spec/adb.md`, the build in `spec/payload.md`.
 
-### Before a release
+### Release
 
 - [x] Let `0.3.0-dev` count as older than `0.3.0`, in `upgrade.sh` and
   `Tree.java`. Checked by `tests/device.sh`.
-- [x] Publish tags with a suffix as pre-releases. The workflow has not run yet.
-- [ ] Release the hotfix 0.2.1 from the branch `hotfix/0.2.1` first.
-- [ ] Build the launcher, payload and APK of this version in the workflow. All
-  tests so far used the launcher and payload of 0.2.0.
-- [ ] Run `tests/` with that build on a phone, and install the APK over 0.2.0.
+- [x] Publish tags with a suffix as pre-releases.
+- [x] Release the hotfix 0.2.1. Its launcher passed `tests/upgrade.sh`.
+- [ ] Run `tests/` with the payload and launcher of the release v0.3.0-dev on a
+  phone, and install its APK over 0.2.1. So far only its launcher was tried.
 
 ### Decided
 
